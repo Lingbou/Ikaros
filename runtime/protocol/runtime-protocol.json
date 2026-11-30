@@ -127,6 +127,1261 @@
   "inputBudgetMeasurementVersion": "conservative-utf8-upper-bound-v2",
   "outputStyleContent": "Use a restrained, professional response style. Do not use emoji or decorative Unicode symbols unless the user explicitly asks for them. Never use them for decoration, headings, or list markers. Use Markdown hyphen bullets (`- item`) for ordinary unordered lists; the client will render them as simple round bullets.",
   "historyStatusPreamble": "Runtime history status (contextual data): failed or cancelled Runs did not complete. Earlier tools may already have changed files or external state; failed, cancelled, or missing results do not prove that an action was not executed. Do not replay old Tool Calls. If details are omitted, inspect the current state or ask for missing information before continuing.",
+  "wireTypes": {
+    "RuntimeWorkspaceKind": {
+      "kind": "union",
+      "options": [
+        {
+          "kind": "literal",
+          "value": "project"
+        },
+        {
+          "kind": "literal",
+          "value": "managed"
+        }
+      ]
+    },
+    "RuntimeWorkspaceSummary": {
+      "kind": "object",
+      "fields": {
+        "id": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "name": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "kind": {
+          "schema": {
+            "kind": "ref",
+            "name": "RuntimeWorkspaceKind"
+          },
+          "optional": false
+        },
+        "rootUri": {
+          "schema": {
+            "kind": "union",
+            "options": [
+              {
+                "kind": "string"
+              },
+              {
+                "kind": "null"
+              }
+            ]
+          },
+          "optional": false
+        }
+      }
+    },
+    "RuntimeThreadSummary": {
+      "kind": "object",
+      "fields": {
+        "id": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "title": {
+          "schema": {
+            "kind": "union",
+            "options": [
+              {
+                "kind": "string"
+              },
+              {
+                "kind": "null"
+              }
+            ]
+          },
+          "optional": false
+        },
+        "workspace": {
+          "schema": {
+            "kind": "union",
+            "options": [
+              {
+                "kind": "ref",
+                "name": "RuntimeWorkspaceSummary"
+              },
+              {
+                "kind": "null"
+              }
+            ]
+          },
+          "optional": false
+        },
+        "createdAt": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "updatedAt": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "archivedAt": {
+          "schema": {
+            "kind": "union",
+            "options": [
+              {
+                "kind": "string"
+              },
+              {
+                "kind": "null"
+              }
+            ]
+          },
+          "optional": false
+        }
+      }
+    },
+    "RuntimeThreadCatalogParams": {
+      "kind": "object",
+      "fields": {
+        "cursor": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": true
+        },
+        "limit": {
+          "schema": {
+            "kind": "number"
+          },
+          "optional": true
+        },
+        "archived": {
+          "schema": {
+            "kind": "boolean"
+          },
+          "optional": true
+        }
+      }
+    },
+    "RuntimeThreadListPage": {
+      "kind": "object",
+      "fields": {
+        "threads": {
+          "schema": {
+            "kind": "array",
+            "items": {
+              "kind": "ref",
+              "name": "RuntimeThreadSummary"
+            }
+          },
+          "optional": false
+        },
+        "nextCursor": {
+          "schema": {
+            "kind": "union",
+            "options": [
+              {
+                "kind": "string"
+              },
+              {
+                "kind": "null"
+              }
+            ]
+          },
+          "optional": false
+        },
+        "hasMore": {
+          "schema": {
+            "kind": "boolean"
+          },
+          "optional": false
+        },
+        "snapshotSeq": {
+          "schema": {
+            "kind": "number"
+          },
+          "optional": false
+        }
+      }
+    },
+    "RuntimeThreadGetResult": {
+      "kind": "object",
+      "fields": {
+        "thread": {
+          "schema": {
+            "kind": "ref",
+            "name": "RuntimeThreadSummary"
+          },
+          "optional": false
+        },
+        "snapshotSeq": {
+          "schema": {
+            "kind": "number"
+          },
+          "optional": false
+        }
+      }
+    },
+    "RuntimeAgentRunStatus": {
+      "kind": "union",
+      "options": [
+        {
+          "kind": "literal",
+          "value": "idle"
+        },
+        {
+          "kind": "literal",
+          "value": "queued"
+        },
+        {
+          "kind": "literal",
+          "value": "running"
+        },
+        {
+          "kind": "literal",
+          "value": "completed"
+        },
+        {
+          "kind": "literal",
+          "value": "failed"
+        },
+        {
+          "kind": "literal",
+          "value": "cancelled"
+        }
+      ]
+    },
+    "RuntimeAgentTreeEntry": {
+      "kind": "object",
+      "fields": {
+        "threadId": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "title": {
+          "schema": {
+            "kind": "union",
+            "options": [
+              {
+                "kind": "string"
+              },
+              {
+                "kind": "null"
+              }
+            ]
+          },
+          "optional": false
+        },
+        "parentRunId": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "parentThreadId": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "taskName": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "depth": {
+          "schema": {
+            "kind": "number"
+          },
+          "optional": false
+        },
+        "role": {
+          "schema": {
+            "kind": "union",
+            "options": [
+              {
+                "kind": "string"
+              },
+              {
+                "kind": "null"
+              }
+            ]
+          },
+          "optional": false
+        },
+        "nickname": {
+          "schema": {
+            "kind": "union",
+            "options": [
+              {
+                "kind": "string"
+              },
+              {
+                "kind": "null"
+              }
+            ]
+          },
+          "optional": false
+        },
+        "archivedAt": {
+          "schema": {
+            "kind": "union",
+            "options": [
+              {
+                "kind": "string"
+              },
+              {
+                "kind": "null"
+              }
+            ]
+          },
+          "optional": false
+        },
+        "latestRunId": {
+          "schema": {
+            "kind": "union",
+            "options": [
+              {
+                "kind": "string"
+              },
+              {
+                "kind": "null"
+              }
+            ]
+          },
+          "optional": false
+        },
+        "status": {
+          "schema": {
+            "kind": "ref",
+            "name": "RuntimeAgentRunStatus"
+          },
+          "optional": false
+        },
+        "providerId": {
+          "schema": {
+            "kind": "union",
+            "options": [
+              {
+                "kind": "string"
+              },
+              {
+                "kind": "null"
+              }
+            ]
+          },
+          "optional": false
+        },
+        "modelId": {
+          "schema": {
+            "kind": "union",
+            "options": [
+              {
+                "kind": "string"
+              },
+              {
+                "kind": "null"
+              }
+            ]
+          },
+          "optional": false
+        },
+        "reasoningEffort": {
+          "schema": {
+            "kind": "union",
+            "options": [
+              {
+                "kind": "string"
+              },
+              {
+                "kind": "null"
+              }
+            ]
+          },
+          "optional": false
+        },
+        "createdAt": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "updatedAt": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "pendingMailboxCount": {
+          "schema": {
+            "kind": "number"
+          },
+          "optional": false
+        }
+      }
+    },
+    "RuntimeAgentTreeBudget": {
+      "kind": "object",
+      "fields": {
+        "maxTotalTokens": {
+          "schema": {
+            "kind": "union",
+            "options": [
+              {
+                "kind": "number"
+              },
+              {
+                "kind": "null"
+              }
+            ]
+          },
+          "optional": false
+        },
+        "maxModelCalls": {
+          "schema": {
+            "kind": "union",
+            "options": [
+              {
+                "kind": "number"
+              },
+              {
+                "kind": "null"
+              }
+            ]
+          },
+          "optional": false
+        },
+        "maxWallSeconds": {
+          "schema": {
+            "kind": "union",
+            "options": [
+              {
+                "kind": "number"
+              },
+              {
+                "kind": "null"
+              }
+            ]
+          },
+          "optional": false
+        },
+        "maxActiveAgents": {
+          "schema": {
+            "kind": "union",
+            "options": [
+              {
+                "kind": "number"
+              },
+              {
+                "kind": "null"
+              }
+            ]
+          },
+          "optional": false
+        }
+      }
+    },
+    "RuntimeAgentTreeResources": {
+      "kind": "object",
+      "fields": {
+        "inputTokens": {
+          "schema": {
+            "kind": "number"
+          },
+          "optional": false
+        },
+        "outputTokens": {
+          "schema": {
+            "kind": "number"
+          },
+          "optional": false
+        },
+        "cachedInputTokens": {
+          "schema": {
+            "kind": "number"
+          },
+          "optional": false
+        },
+        "reasoningOutputTokens": {
+          "schema": {
+            "kind": "number"
+          },
+          "optional": false
+        },
+        "totalTokens": {
+          "schema": {
+            "kind": "number"
+          },
+          "optional": false
+        },
+        "modelCalls": {
+          "schema": {
+            "kind": "number"
+          },
+          "optional": false
+        },
+        "elapsedSeconds": {
+          "schema": {
+            "kind": "number"
+          },
+          "optional": false
+        },
+        "runCount": {
+          "schema": {
+            "kind": "number"
+          },
+          "optional": false
+        },
+        "agentCount": {
+          "schema": {
+            "kind": "number"
+          },
+          "optional": false
+        },
+        "activeAgentCount": {
+          "schema": {
+            "kind": "number"
+          },
+          "optional": false
+        },
+        "activeRunCount": {
+          "schema": {
+            "kind": "number"
+          },
+          "optional": false
+        },
+        "pendingMailboxCount": {
+          "schema": {
+            "kind": "number"
+          },
+          "optional": false
+        }
+      }
+    },
+    "RuntimeAgentTreeResult": {
+      "kind": "object",
+      "fields": {
+        "rootThreadId": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "rootThread": {
+          "schema": {
+            "kind": "ref",
+            "name": "RuntimeThreadSummary"
+          },
+          "optional": false
+        },
+        "agents": {
+          "schema": {
+            "kind": "array",
+            "items": {
+              "kind": "ref",
+              "name": "RuntimeAgentTreeEntry"
+            }
+          },
+          "optional": false
+        },
+        "budget": {
+          "schema": {
+            "kind": "ref",
+            "name": "RuntimeAgentTreeBudget"
+          },
+          "optional": false
+        },
+        "resources": {
+          "schema": {
+            "kind": "ref",
+            "name": "RuntimeAgentTreeResources"
+          },
+          "optional": false
+        },
+        "exceededReasons": {
+          "schema": {
+            "kind": "array",
+            "items": {
+              "kind": "string"
+            }
+          },
+          "optional": false
+        }
+      }
+    },
+    "RuntimeTurnListParams": {
+      "kind": "object",
+      "fields": {
+        "threadId": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "cursor": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": true
+        },
+        "limit": {
+          "schema": {
+            "kind": "number"
+          },
+          "optional": true
+        }
+      }
+    },
+    "RuntimeItemHistory": {
+      "kind": "object",
+      "fields": {
+        "id": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "turnId": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "runId": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "ordinal": {
+          "schema": {
+            "kind": "number"
+          },
+          "optional": false
+        },
+        "kind": {
+          "schema": {
+            "kind": "union",
+            "options": [
+              {
+                "kind": "literal",
+                "value": "message"
+              },
+              {
+                "kind": "literal",
+                "value": "tool_call"
+              },
+              {
+                "kind": "literal",
+                "value": "tool_result"
+              }
+            ]
+          },
+          "optional": false
+        },
+        "role": {
+          "schema": {
+            "kind": "union",
+            "options": [
+              {
+                "kind": "literal",
+                "value": "user"
+              },
+              {
+                "kind": "literal",
+                "value": "assistant"
+              },
+              {
+                "kind": "literal",
+                "value": "tool"
+              },
+              {
+                "kind": "null"
+              }
+            ]
+          },
+          "optional": false
+        },
+        "status": {
+          "schema": {
+            "kind": "union",
+            "options": [
+              {
+                "kind": "literal",
+                "value": "streaming"
+              },
+              {
+                "kind": "literal",
+                "value": "queued"
+              },
+              {
+                "kind": "literal",
+                "value": "running"
+              },
+              {
+                "kind": "literal",
+                "value": "completed"
+              },
+              {
+                "kind": "literal",
+                "value": "failed"
+              },
+              {
+                "kind": "literal",
+                "value": "cancelled"
+              }
+            ]
+          },
+          "optional": false
+        },
+        "content": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "data": {
+          "schema": {
+            "kind": "record"
+          },
+          "optional": false
+        },
+        "createdAt": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "updatedAt": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        }
+      }
+    },
+    "RuntimeRunHistory": {
+      "kind": "object",
+      "fields": {
+        "id": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "turnId": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "providerId": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "modelId": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "executionPolicy": {
+          "schema": {
+            "kind": "literal",
+            "value": "full_access"
+          },
+          "optional": false
+        },
+        "status": {
+          "schema": {
+            "kind": "union",
+            "options": [
+              {
+                "kind": "literal",
+                "value": "queued"
+              },
+              {
+                "kind": "literal",
+                "value": "running"
+              },
+              {
+                "kind": "literal",
+                "value": "completed"
+              },
+              {
+                "kind": "literal",
+                "value": "failed"
+              },
+              {
+                "kind": "literal",
+                "value": "cancelled"
+              }
+            ]
+          },
+          "optional": false
+        },
+        "reasonCode": {
+          "schema": {
+            "kind": "union",
+            "options": [
+              {
+                "kind": "string"
+              },
+              {
+                "kind": "null"
+              }
+            ]
+          },
+          "optional": false
+        },
+        "createdAt": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "startedAt": {
+          "schema": {
+            "kind": "union",
+            "options": [
+              {
+                "kind": "string"
+              },
+              {
+                "kind": "null"
+              }
+            ]
+          },
+          "optional": false
+        },
+        "settledAt": {
+          "schema": {
+            "kind": "union",
+            "options": [
+              {
+                "kind": "string"
+              },
+              {
+                "kind": "null"
+              }
+            ]
+          },
+          "optional": false
+        },
+        "modelCalls": {
+          "schema": {
+            "kind": "number"
+          },
+          "optional": false
+        },
+        "compactions": {
+          "schema": {
+            "kind": "number"
+          },
+          "optional": false
+        },
+        "items": {
+          "schema": {
+            "kind": "array",
+            "items": {
+              "kind": "ref",
+              "name": "RuntimeItemHistory"
+            }
+          },
+          "optional": false
+        }
+      }
+    },
+    "RuntimeAgentNotice": {
+      "kind": "object",
+      "fields": {
+        "id": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "seq": {
+          "schema": {
+            "kind": "number"
+          },
+          "optional": false
+        },
+        "threadId": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "turnId": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "childThreadId": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "childRunId": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "childTitle": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "taskName": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "status": {
+          "schema": {
+            "kind": "union",
+            "options": [
+              {
+                "kind": "literal",
+                "value": "completed"
+              },
+              {
+                "kind": "literal",
+                "value": "failed"
+              },
+              {
+                "kind": "literal",
+                "value": "cancelled"
+              }
+            ]
+          },
+          "optional": false
+        },
+        "summary": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "createdAt": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        }
+      }
+    },
+    "RuntimeTurnHistory": {
+      "kind": "object",
+      "fields": {
+        "id": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "threadId": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "ordinal": {
+          "schema": {
+            "kind": "number"
+          },
+          "optional": false
+        },
+        "status": {
+          "schema": {
+            "kind": "union",
+            "options": [
+              {
+                "kind": "literal",
+                "value": "queued"
+              },
+              {
+                "kind": "literal",
+                "value": "running"
+              },
+              {
+                "kind": "literal",
+                "value": "completed"
+              },
+              {
+                "kind": "literal",
+                "value": "failed"
+              },
+              {
+                "kind": "literal",
+                "value": "cancelled"
+              }
+            ]
+          },
+          "optional": false
+        },
+        "createdAt": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "updatedAt": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "runs": {
+          "schema": {
+            "kind": "array",
+            "items": {
+              "kind": "ref",
+              "name": "RuntimeRunHistory"
+            }
+          },
+          "optional": false
+        },
+        "notices": {
+          "schema": {
+            "kind": "array",
+            "items": {
+              "kind": "ref",
+              "name": "RuntimeAgentNotice"
+            }
+          },
+          "optional": true
+        }
+      }
+    },
+    "RuntimeTurnListPage": {
+      "kind": "object",
+      "fields": {
+        "turns": {
+          "schema": {
+            "kind": "array",
+            "items": {
+              "kind": "ref",
+              "name": "RuntimeTurnHistory"
+            }
+          },
+          "optional": false
+        },
+        "nextCursor": {
+          "schema": {
+            "kind": "union",
+            "options": [
+              {
+                "kind": "string"
+              },
+              {
+                "kind": "null"
+              }
+            ]
+          },
+          "optional": false
+        },
+        "hasMore": {
+          "schema": {
+            "kind": "boolean"
+          },
+          "optional": false
+        },
+        "snapshotSeq": {
+          "schema": {
+            "kind": "number"
+          },
+          "optional": false
+        }
+      }
+    },
+    "RuntimeThreadCreateParams": {
+      "kind": "object",
+      "fields": {
+        "title": {
+          "schema": {
+            "kind": "union",
+            "options": [
+              {
+                "kind": "string"
+              },
+              {
+                "kind": "null"
+              }
+            ]
+          },
+          "optional": false
+        },
+        "workspace": {
+          "schema": {
+            "kind": "union",
+            "options": [
+              {
+                "kind": "ref",
+                "name": "RuntimeWorkspaceSummary"
+              },
+              {
+                "kind": "null"
+              }
+            ]
+          },
+          "optional": false
+        },
+        "clientRequestId": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": true
+        }
+      }
+    },
+    "RuntimeThreadRenameParams": {
+      "kind": "object",
+      "fields": {
+        "threadId": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "title": {
+          "schema": {
+            "kind": "union",
+            "options": [
+              {
+                "kind": "string"
+              },
+              {
+                "kind": "null"
+              }
+            ]
+          },
+          "optional": false
+        }
+      }
+    },
+    "RuntimeAttachmentKind": {
+      "kind": "union",
+      "options": [
+        {
+          "kind": "literal",
+          "value": "image"
+        },
+        {
+          "kind": "literal",
+          "value": "text"
+        }
+      ]
+    },
+    "RuntimeAttachmentInput": {
+      "kind": "object",
+      "fields": {
+        "kind": {
+          "schema": {
+            "kind": "ref",
+            "name": "RuntimeAttachmentKind"
+          },
+          "optional": false
+        },
+        "path": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "mimeType": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        }
+      }
+    },
+    "RuntimeTurnStartParams": {
+      "kind": "object",
+      "fields": {
+        "threadId": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "content": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "providerId": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "modelId": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "clientRequestId": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": true
+        },
+        "attachments": {
+          "schema": {
+            "kind": "array",
+            "items": {
+              "kind": "ref",
+              "name": "RuntimeAttachmentInput"
+            }
+          },
+          "optional": true
+        }
+      }
+    },
+    "RuntimeTurnStartResult": {
+      "kind": "object",
+      "fields": {
+        "threadId": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "turnId": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        },
+        "runId": {
+          "schema": {
+            "kind": "string"
+          },
+          "optional": false
+        }
+      }
+    }
+  },
   "memoryLimits": {
     "contentMaxChars": 2048,
     "contextMaxChars": 6000,

@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Final
 
 from .spec import protocol_manifest
+from .wire_schema import wire_types
 
 _RUNTIME_ROOT: Final = Path(__file__).resolve().parents[3]
 _REPOSITORY_ROOT: Final = _RUNTIME_ROOT.parent
@@ -19,6 +20,52 @@ _TYPESCRIPT_PATH: Final = (
     / "generated"
     / "runtimeProtocol.ts"
 )
+
+
+
+
+def _schema_to_typescript(schema: dict[str, object]) -> str:
+    kind = schema.get("kind")
+    if kind in {"string", "number", "boolean", "null"}:
+        return str(kind)
+    if kind == "record":
+        return "Record<string, unknown>"
+    if kind == "ref":
+        return str(schema["name"])
+    if kind == "literal":
+        return json.dumps(schema["value"], ensure_ascii=False)
+    if kind == "array":
+        items = schema.get("items")
+        if not isinstance(items, dict):
+            raise ValueError("wire schema array items are invalid")
+        return f"Array<{_schema_to_typescript(items)}>"
+    if kind == "union":
+        options = schema.get("options")
+        if not isinstance(options, list) or any(not isinstance(option, dict) for option in options):
+            raise ValueError("wire schema union options are invalid")
+        return " | ".join(_schema_to_typescript(option) for option in options)
+    raise ValueError(f"unsupported wire schema kind: {kind!r}")
+
+
+def _typescript_wire_types() -> str:
+    lines = ["// Harness wire DTOs generated from the Python schema registry."]
+    for name, schema in wire_types().items():
+        if schema.get("kind") != "object":
+            lines.append(f"export type {name} = {_schema_to_typescript(schema)};")
+            continue
+        fields = schema.get("fields")
+        if not isinstance(fields, dict):
+            raise ValueError(f"wire schema object fields are invalid: {name}")
+        lines.append(f"export interface {name} {{")
+        for field_name, field in fields.items():
+            if not isinstance(field, dict) or not isinstance(field.get("schema"), dict):
+                raise ValueError(f"wire schema field is invalid: {name}.{field_name}")
+            optional = "?" if field.get("optional") is True else ""
+            lines.append(
+                f"  {field_name}{optional}: {_schema_to_typescript(field['schema'])};"
+            )
+        lines.append("}")
+    return "\n".join(lines) + "\n"
 
 
 def _manifest_text() -> str:
@@ -61,8 +108,8 @@ def _typescript_text() -> str:
         "export const RUNTIME_MEMORY_LIMITS = "
         "RUNTIME_PROTOCOL_MANIFEST.memoryLimits;\n"
         "export const RUNTIME_ATTACHMENT_LIMITS = "
-        "RUNTIME_PROTOCOL_MANIFEST.attachments;\n"
-    )
+        "RUNTIME_PROTOCOL_MANIFEST.attachments;\n\n"
+    ) + _typescript_wire_types()
 
 
 def _expected_files() -> tuple[tuple[Path, str], ...]:

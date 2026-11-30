@@ -1,20 +1,54 @@
-type RuntimeWorkspaceKind = "project" | "managed";
+import type {
+  RuntimeAgentNotice,
+  RuntimeAgentRunStatus,
+  RuntimeAgentTreeBudget,
+  RuntimeAgentTreeEntry,
+  RuntimeAgentTreeResources,
+  RuntimeAgentTreeResult,
+  RuntimeAttachmentInput,
+  RuntimeAttachmentKind,
+  RuntimeItemHistory,
+  RuntimeRunHistory,
+  RuntimeThreadCatalogParams,
+  RuntimeThreadCreateParams,
+  RuntimeThreadGetResult,
+  RuntimeThreadListPage,
+  RuntimeThreadRenameParams,
+  RuntimeThreadSummary,
+  RuntimeTurnHistory,
+  RuntimeTurnListParams,
+  RuntimeTurnListPage,
+  RuntimeTurnStartParams,
+  RuntimeTurnStartResult,
+  RuntimeWorkspaceKind,
+  RuntimeWorkspaceSummary
+} from "./generated/runtimeProtocol";
 
-export interface RuntimeWorkspaceSummary {
-  id: string;
-  name: string;
-  kind: RuntimeWorkspaceKind;
-  rootUri: string | null;
-}
-
-export interface RuntimeThreadSummary {
-  id: string;
-  title: string | null;
-  workspace: RuntimeWorkspaceSummary | null;
-  createdAt: string;
-  updatedAt: string;
-  archivedAt: string | null;
-}
+export type {
+  RuntimeAgentNotice,
+  RuntimeAgentRunStatus,
+  RuntimeAgentTreeBudget,
+  RuntimeAgentTreeEntry,
+  RuntimeAgentTreeResources,
+  RuntimeAgentTreeResult,
+  RuntimeAttachmentInput,
+  RuntimeAttachmentKind,
+  RuntimeItemHistory,
+  RuntimeRunHistory,
+  RuntimeThreadCatalogParams,
+  RuntimeThreadCreateParams,
+  RuntimeThreadGetResult,
+  RuntimeThreadListPage,
+  RuntimeThreadRenameParams,
+  RuntimeThreadSummary,
+  RuntimeTurnHistory,
+  RuntimeTurnListParams,
+  RuntimeTurnListPage,
+  RuntimeTurnStartParams,
+  RuntimeTurnStartResult,
+  RuntimeWorkspaceKind,
+  RuntimeWorkspaceSummary
+} from "./generated/runtimeProtocol";
 
 export interface RuntimeJournalEvent {
   seq: number;
@@ -203,189 +237,10 @@ export interface RuntimeThreadCreateResult {
   event: RuntimeJournalEvent;
 }
 
-export interface RuntimeThreadCatalogParams {
-  cursor?: string;
-  limit?: number;
-  archived?: boolean;
-}
-
-export interface RuntimeThreadListPage {
-  threads: RuntimeThreadSummary[];
-  nextCursor: string | null;
-  hasMore: boolean;
-  snapshotSeq: number;
-}
-
-export interface RuntimeThreadGetResult {
-  thread: RuntimeThreadSummary;
-  snapshotSeq: number;
-}
-
-export type RuntimeAgentRunStatus =
-  | "idle"
-  | "queued"
-  | "running"
-  | "completed"
-  | "failed"
-  | "cancelled";
-
-export interface RuntimeAgentTreeEntry {
-  threadId: string;
-  title: string | null;
-  parentRunId: string;
-  parentThreadId: string;
-  taskName: string;
-  depth: number;
-  role: string | null;
-  nickname: string | null;
-  archivedAt: string | null;
-  latestRunId: string | null;
-  status: RuntimeAgentRunStatus;
-  providerId: string | null;
-  modelId: string | null;
-  reasoningEffort: string | null;
-  createdAt: string;
-  updatedAt: string;
-  pendingMailboxCount: number;
-}
-
-export interface RuntimeAgentTreeBudget {
-  maxTotalTokens: number | null;
-  maxModelCalls: number | null;
-  maxWallSeconds: number | null;
-  maxActiveAgents: number | null;
-}
-
-export interface RuntimeAgentTreeResources {
-  inputTokens: number;
-  outputTokens: number;
-  cachedInputTokens: number;
-  reasoningOutputTokens: number;
-  totalTokens: number;
-  modelCalls: number;
-  elapsedSeconds: number;
-  runCount: number;
-  agentCount: number;
-  activeAgentCount: number;
-  activeRunCount: number;
-  pendingMailboxCount: number;
-}
-
-export interface RuntimeAgentTreeResult {
-  rootThreadId: string;
-  rootThread: RuntimeThreadSummary;
-  agents: RuntimeAgentTreeEntry[];
-  budget: RuntimeAgentTreeBudget;
-  resources: RuntimeAgentTreeResources;
-  exceededReasons: string[];
-}
-
-export interface RuntimeTurnListParams {
-  threadId: string;
-  cursor?: string;
-  limit?: number;
-}
-
-export interface RuntimeItemHistory {
-  id: string;
-  turnId: string;
-  runId: string;
-  ordinal: number;
-  kind: "message" | "tool_call" | "tool_result";
-  role: "user" | "assistant" | "tool" | null;
-  status: "streaming" | "running" | "completed" | "failed" | "cancelled";
-  content: string;
-  data: Record<string, unknown>;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface RuntimeRunHistory {
-  id: string;
-  turnId: string;
-  providerId: string;
-  modelId: string;
-  executionPolicy: "full_access";
-  status: "queued" | "running" | "completed" | "failed" | "cancelled";
-  reasonCode: string | null;
-  createdAt: string;
-  startedAt: string | null;
-  settledAt: string | null;
-  modelCalls: number;
-  compactions: number;
-  items: RuntimeItemHistory[];
-}
-
-export interface RuntimeAgentNotice {
-  id: string;
-  seq: number;
-  threadId: string;
-  turnId: string;
-  childThreadId: string;
-  childRunId: string;
-  childTitle: string;
-  taskName: string;
-  status: "completed" | "failed" | "cancelled";
-  summary: string;
-  createdAt: string;
-}
-
-export interface RuntimeTurnHistory {
-  id: string;
-  threadId: string;
-  ordinal: number;
-  status: "queued" | "running" | "completed" | "failed" | "cancelled";
-  createdAt: string;
-  updatedAt: string;
-  runs: RuntimeRunHistory[];
-  notices?: RuntimeAgentNotice[];
-}
-
-export interface RuntimeTurnListPage {
-  turns: RuntimeTurnHistory[];
-  nextCursor: string | null;
-  hasMore: boolean;
-  snapshotSeq: number;
-}
-
-export interface RuntimeThreadCreateParams {
-  title: string | null;
-  workspace: RuntimeWorkspaceSummary | null;
-  clientRequestId?: string;
-}
-
-export interface RuntimeThreadRenameParams {
-  threadId: string;
-  title: string | null;
-}
-
 export interface RuntimeThreadMutationResult {
   thread: RuntimeThreadSummary;
   changed: boolean;
   event: RuntimeJournalEvent | null;
-}
-
-type RuntimeAttachmentKind = "image" | "text";
-
-export interface RuntimeAttachmentInput {
-  kind: RuntimeAttachmentKind;
-  path: string;
-  mimeType: string;
-}
-
-export interface RuntimeTurnStartParams {
-  threadId: string;
-  content: string;
-  providerId: string;
-  modelId: string;
-  clientRequestId?: string;
-  attachments?: RuntimeAttachmentInput[];
-}
-
-export interface RuntimeTurnStartResult {
-  threadId: string;
-  turnId: string;
-  runId: string;
 }
 
 export interface RuntimeCancelRunResult {
