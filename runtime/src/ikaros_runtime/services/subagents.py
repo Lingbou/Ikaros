@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 from collections.abc import Awaitable, Callable, Mapping
 from contextlib import suppress
 from typing import Any
 
+from ..agent_identity import AgentIdentity
 from ..cancellation import CancellationToken
 from ..domain import JsonObject
 from ..run_input import RunConfig
@@ -45,6 +47,12 @@ def subagent_depth_limit(environment: Mapping[str, str] | None = None) -> int:
             f"{MIN_SUBAGENT_MAX_DEPTH} and {MAX_SUBAGENT_MAX_DEPTH}"
         )
     return value
+
+
+def _agent_slug(value: str) -> str:
+    """Short stable segment for an agent path; falls back when the title has no ASCII."""
+    slug = re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-")[:40]
+    return slug or "agent"
 
 
 class SubagentError(ValueError):
@@ -185,6 +193,12 @@ class SubagentService:
         parent_config = self._store.get_run_config(parent_run_id)
         child_title = (title or _default_title(prompt)).strip() or None
         child_depth = parent_depth + 1
+        identity = self._child_identity(
+            parent_thread_id=parent_config.thread_id,
+            title=child_title,
+            prompt=prompt,
+            depth=child_depth,
+        )
         if wait:
             return await self._spawn_inline(
                 request_id=request_id,
@@ -192,6 +206,7 @@ class SubagentService:
                 child_title=child_title,
                 child_depth=child_depth,
                 parent_config=parent_config,
+                identity=identity,
                 cancellation=cancellation,
             )
         return await self._spawn_non_blocking(
@@ -201,7 +216,25 @@ class SubagentService:
             child_title=child_title,
             child_depth=child_depth,
             parent_config=parent_config,
+            identity=identity,
             cancellation=cancellation,
+        )
+
+
+    def _child_identity(
+        self,
+        *,
+        parent_thread_id: str,
+        title: str | None,
+        prompt: str,
+        depth: int,
+    ) -> AgentIdentity:
+        parent = self._store.agent_identity(parent_thread_id)
+        parent_path = parent.path if parent is not None else "root"
+        return AgentIdentity(
+            parent_thread_id=parent_thread_id,
+            path=f"{parent_path}/{_agent_slug(title or prompt)}",
+            depth=depth,
         )
 
     async def _spawn_inline(
@@ -212,6 +245,7 @@ class SubagentService:
         child_title: str | None,
         child_depth: int,
         parent_config: RunConfig,
+        identity: AgentIdentity,
         cancellation: CancellationToken,
     ) -> JsonObject:
         thread, created_event, created = self._store.create_thread_once(
@@ -219,6 +253,7 @@ class SubagentService:
             f"subagent-thread:{request_id}",
             workspace=parent_config.workspace,
             origin="agent",
+            agent=identity,
         )
         if created:
             await self._publish(created_event)
@@ -246,6 +281,7 @@ class SubagentService:
         child_title: str | None,
         child_depth: int,
         parent_config: RunConfig,
+        identity: AgentIdentity,
         cancellation: CancellationToken,
     ) -> JsonObject:
         self._prune_active(parent_run_id)
@@ -269,6 +305,7 @@ class SubagentService:
             f"subagent-thread:{request_id}",
             workspace=parent_config.workspace,
             origin="agent",
+            agent=identity,
         )
         if created:
             await self._publish(created_event)

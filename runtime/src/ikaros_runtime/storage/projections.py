@@ -454,7 +454,7 @@ def apply_event(
         insert_item(connection, item)
         return
     if event_type == "thread.created":
-        _require_keys(payload, {"thread", "branch"}, {"clientRequestId", "origin"})
+        _require_keys(payload, {"thread", "branch"}, {"clientRequestId", "origin", "agent"})
         thread = _record(payload, "thread", _THREAD_KEYS)
         branch = _record(payload, "branch", _BRANCH_KEYS)
         _validate_thread(thread)
@@ -478,12 +478,19 @@ def apply_event(
         origin = payload.get("origin", "user")
         if origin not in {"user", "agent"}:
             raise RuntimeError("thread.created origin is invalid")
+        agent = payload.get("agent")
+        if agent is not None:
+            from ..agent_identity import AgentIdentity
+            agent = AgentIdentity.from_wire(agent)
+            if origin != "agent":
+                raise RuntimeError("thread.created agent identity requires an agent origin")
         connection.execute(
             """
             INSERT INTO threads(
                 id, title, title_source, default_branch_id, workspace_json,
-                created_at, updated_at, archived_at, client_request_id, origin
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                created_at, updated_at, archived_at, client_request_id, origin,
+                parent_thread_id, agent_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 thread["id"],
@@ -498,6 +505,8 @@ def apply_event(
                 thread["archivedAt"],
                 payload.get("clientRequestId"),
                 origin,
+                agent.parent_thread_id if agent is not None else None,
+                canonical_json(agent.to_wire()) if agent is not None else None,
             ),
         )
         connection.execute(
