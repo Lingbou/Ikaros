@@ -7,6 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, Self
 
+from ..agent_identity import AgentIdentity
 from ..attachments import (
     AttachmentRef,
     attachment_refs_to_wire,
@@ -340,6 +341,7 @@ class SqliteRuntimeStore:
         workspace: WorkspaceSummary | None = None,
         managed_workspace: WorkspaceFactory | None = None,
         origin: str = "user",
+        agent: AgentIdentity | None = None,
     ) -> tuple[ThreadSummary, JournalEvent]:
         thread, event, _created = self._create_thread(
             title,
@@ -347,6 +349,7 @@ class SqliteRuntimeStore:
             managed_workspace=managed_workspace,
             client_request_id=None,
             origin=origin,
+            agent=agent,
         )
         return thread, event
 
@@ -358,6 +361,7 @@ class SqliteRuntimeStore:
         workspace: WorkspaceSummary | None = None,
         managed_workspace: WorkspaceFactory | None = None,
         origin: str = "user",
+        agent: AgentIdentity | None = None,
     ) -> tuple[ThreadSummary, JournalEvent, bool]:
         return self._create_thread(
             title,
@@ -365,6 +369,7 @@ class SqliteRuntimeStore:
             managed_workspace=managed_workspace,
             client_request_id=client_request_id,
             origin=origin,
+            agent=agent,
         )
 
     def _create_thread(
@@ -375,9 +380,12 @@ class SqliteRuntimeStore:
         managed_workspace: WorkspaceFactory | None,
         client_request_id: str | None,
         origin: str = "user",
+        agent: AgentIdentity | None = None,
     ) -> tuple[ThreadSummary, JournalEvent, bool]:
         if origin not in {"user", "agent"}:
             raise ValueError("thread origin must be user or agent")
+        if agent is not None and origin != "agent":
+            raise ValueError("only agent threads carry an agent identity")
         if client_request_id is not None:
             existing = self._connection.execute(
                 """
@@ -450,6 +458,8 @@ class SqliteRuntimeStore:
             },
         }
         payload["origin"] = origin
+        if agent is not None:
+            payload["agent"] = agent.to_wire()
         if client_request_id is not None:
             payload["clientRequestId"] = client_request_id
         with self._connection:
@@ -457,8 +467,9 @@ class SqliteRuntimeStore:
                 """
                 INSERT INTO threads(
                     id, title, title_source, default_branch_id, workspace_json,
-                    created_at, updated_at, client_request_id, origin
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    created_at, updated_at, client_request_id, origin, parent_thread_id,
+                    agent_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     thread_id,
@@ -472,6 +483,8 @@ class SqliteRuntimeStore:
                     timestamp,
                     client_request_id,
                     origin,
+                    agent.parent_thread_id if agent is not None else None,
+                    canonical_json(agent.to_wire()) if agent is not None else None,
                 ),
             )
             self._connection.execute(
@@ -503,6 +516,19 @@ class SqliteRuntimeStore:
             limit=limit,
             archived=archived,
         )
+
+    def agent_identity(self, thread_id: str) -> AgentIdentity | None:
+        """Tree identity of an agent Thread; user Threads have none."""
+        row = self._connection.execute(
+            "SELECT agent_json FROM threads WHERE id = ?", (thread_id,)
+        ).fetchone()
+        if row is None:
+            raise LookupError("thread does not exist")
+        if row["agent_json"] is None:
+            return None
+        import json
+
+        return AgentIdentity.from_wire(json.loads(row["agent_json"]))
 
     def get_thread(self, thread_id: str) -> ThreadMetadata:
         return get_thread_metadata(self._connection, thread_id=thread_id)

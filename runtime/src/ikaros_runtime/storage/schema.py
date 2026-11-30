@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-SCHEMA_VERSION = 17
+SCHEMA_VERSION = 18
 _FILE_CHANGES_SCHEMA = """
 CREATE TABLE file_changes (
     tool_call_item_id TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
@@ -43,11 +43,15 @@ CREATE TABLE threads (
     workspace_json TEXT,
     -- Threads created by an agent tool are not user conversations: they stay
     -- readable by id but never enter the conversation catalog.
-    origin TEXT NOT NULL DEFAULT 'user' CHECK (origin IN ('user', 'agent'))
+    origin TEXT NOT NULL DEFAULT 'user' CHECK (origin IN ('user', 'agent')),
+    parent_thread_id TEXT,
+    agent_json TEXT
 );
 
 CREATE UNIQUE INDEX threads_client_request_id_idx
 ON threads(client_request_id) WHERE client_request_id IS NOT NULL;
+CREATE INDEX threads_parent_idx
+ON threads(parent_thread_id) WHERE parent_thread_id IS NOT NULL;
 CREATE INDEX threads_active_catalog_order_idx
 ON threads(updated_at DESC, id ASC) WHERE archived_at IS NULL;
 CREATE INDEX threads_archived_catalog_order_idx

@@ -687,6 +687,11 @@ async def test_subagent_spawns_a_child_thread_and_returns_the_final_message(
         assert result["threadId"] != harness.parent_thread_id
         child = harness.store.get_thread(str(result["threadId"])).thread
         assert child.title == "Subagent: child task"
+        identity = harness.store.agent_identity(child.id)
+        assert identity is not None
+        assert identity.parent_thread_id == harness.parent_thread_id
+        assert identity.depth == 1
+        assert identity.path.startswith("root/")
         assert harness.store.run_status(str(result["runId"])) == "completed"
         _assert_run_settles_last(harness.events, str(result["runId"]))
         _assert_publishes_every_journal_event(harness)
