@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
-from typing import Final, Protocol
+from typing import Protocol
 
 from ..cancellation import CancellationToken
 from ..domain import ModelUsage
@@ -41,6 +41,7 @@ class ProviderRequest:
     messages: Sequence[ProviderMessage]
     tools: Sequence[ToolDefinition] = ()
     max_output_tokens: int | None = None
+    reasoning_effort: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,19 +51,6 @@ class ModelInput:
     context_window: int = UNKNOWN_MODEL_CAPACITY.context_window
     reasoning_efforts: tuple[str, ...] = ()
     reasoning_effort: str | None = None
-
-
-REASONING_EFFORT_ORDER: Final = (
-    "none",
-    "minimal",
-    "low",
-    "medium",
-    "high",
-    "xhigh",
-    "max",
-    "ultra",
-)
-REASONING_EFFORT_LEVELS: Final = frozenset(REASONING_EFFORT_ORDER)
 
 
 @dataclass(frozen=True, slots=True)

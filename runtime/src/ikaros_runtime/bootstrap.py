@@ -187,6 +187,7 @@ class RuntimeApplication:
             reserve_capacity=self._reserve_agent_capacity,
             cancel_run=self._scheduler_cancel_run,
             steer_run=self._scheduler_steer_run,
+            resolve_execution=self._resolve_agent_execution,
             threads=self.threads,
         )
         tool_executor = ToolExecutor(
@@ -376,6 +377,18 @@ class RuntimeApplication:
         request_id: str,
     ) -> bool:
         return await self._scheduler.steer(run_id, content, request_id)
+
+    def _resolve_agent_execution(
+        self,
+        provider_id: str,
+        model_id: str,
+        reasoning_effort: str | None,
+    ) -> ProviderExecutionSnapshot:
+        return self._config.execution_snapshot(
+            provider_id,
+            model_id,
+            reasoning_effort=reasoning_effort,
+        )
 
     async def _enqueue_thread_run(self, run_id: str) -> None:
         """Hand a delivered Turn to the scheduler for independent execution."""

@@ -48,7 +48,12 @@ class ContextBuilder:
         self._supports_vision = supports_vision or model_supports_vision
         self._attachment_cache: dict[tuple[str, int, int, str], str] = {}
 
-    def build_request(self, plan: ModelInputPlan) -> ProviderRequest:
+    def build_request(
+        self,
+        plan: ModelInputPlan,
+        *,
+        reasoning_effort: str | None = None,
+    ) -> ProviderRequest:
         """Lower ordered plan blocks without changing their content."""
 
         attachments = _AttachmentRenderer(
@@ -66,6 +71,7 @@ class ContextBuilder:
                 *_provider_messages(plan.messages, attachments=attachments),
             ),
             tools=plan.tools,
+            reasoning_effort=reasoning_effort,
         )
 
 

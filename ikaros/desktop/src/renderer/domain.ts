@@ -170,6 +170,9 @@ export interface ToolResultEvent extends EventBase {
     threadId?: string;
     runId?: string;
     childStatus?: "queued" | "running" | "completed" | "failed" | "cancelled";
+    providerId?: string;
+    modelId?: string;
+    reasoningEffort?: string;
   };
 }
 

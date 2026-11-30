@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from .reasoning import REASONING_EFFORT_LEVELS
+
 
 class AgentIdentity:
     """The spawning Run and immutable position of an Agent Thread in its tree."""
@@ -104,6 +106,9 @@ class AgentThreadSnapshot:
     archived_at: str | None
     latest_run_id: str | None
     latest_run_status: str
+    provider_id: str | None
+    model_id: str | None
+    reasoning_effort: str | None
     created_at: str
     updated_at: str
 
@@ -143,6 +148,21 @@ class AgentThreadSnapshot:
             "cancelled",
         }:
             raise ValueError("Agent latest Run status is invalid")
+        if (self.provider_id is None) != (self.model_id is None):
+            raise ValueError("Agent latest execution profile is incomplete")
+        for label, profile_value in (
+            ("Agent provider ID", self.provider_id),
+            ("Agent model ID", self.model_id),
+        ):
+            if profile_value is not None and (
+                not isinstance(profile_value, str) or not profile_value
+            ):
+                raise ValueError(f"{label} is invalid")
+        if self.reasoning_effort is not None and (
+            self.model_id is None
+            or self.reasoning_effort not in REASONING_EFFORT_LEVELS
+        ):
+            raise ValueError("Agent reasoning effort is invalid")
 
     @property
     def closed(self) -> bool:
@@ -161,6 +181,9 @@ class AgentThreadSnapshot:
             "archivedAt": self.archived_at,
             "latestRunId": self.latest_run_id,
             "status": self.latest_run_status,
+            "providerId": self.provider_id,
+            "modelId": self.model_id,
+            "reasoningEffort": self.reasoning_effort,
             "createdAt": self.created_at,
             "updatedAt": self.updated_at,
         }

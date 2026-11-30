@@ -39,6 +39,7 @@ from ikaros_runtime.providers.base import (
     TextDelta,
     ToolCallCompleted,
 )
+from ikaros_runtime.run_input import ProviderExecutionSnapshot
 from ikaros_runtime.services.threads import ThreadService
 from ikaros_runtime.storage import SqliteRuntimeStore
 from ikaros_runtime.storage.context_history import select_context_revision
@@ -270,6 +271,30 @@ def _setup(
     async def steer_run(run_id: str, content: str, request_id: str) -> bool:
         return await runtime["scheduler"].steer(run_id, content, request_id)
 
+    def resolve_execution(
+        provider_id: str,
+        model_id: str,
+        reasoning_effort: str | None,
+    ) -> ProviderExecutionSnapshot:
+        custom = runtime.get("resolve_execution")
+        if custom is not None:
+            return custom(provider_id, model_id, reasoning_effort)
+        if provider_id != "scripted" or model_id not in {
+            "scripted-v1",
+            "scripted-v2",
+            "scripted-no-tools",
+        }:
+            raise ValueError("provider or model is not configured")
+        return ProviderExecutionSnapshot(
+            provider_id=provider_id,
+            origin="test",
+            base_url=None,
+            model_id=model_id,
+            supports_tools=model_id != "scripted-no-tools",
+            context_window=32768,
+            reasoning_effort=reasoning_effort,
+        )
+
     threads = ThreadService(store, lambda _value: None)
     service = AgentControlService(
         store=store,
@@ -278,6 +303,7 @@ def _setup(
         reserve_capacity=reserve_capacity,
         cancel_run=cancel_run,
         steer_run=steer_run,
+        resolve_execution=resolve_execution,
         threads=threads,
         max_depth=max_depth,
         max_active_per_run=max_active_per_run,
@@ -1112,6 +1138,116 @@ async def test_followup_task_starts_work_and_resumes_closed_agent(tmp_path: Path
 
 
 @pytest.mark.asyncio
+async def test_agent_execution_profile_override_and_followup_inheritance(
+    tmp_path: Path,
+) -> None:
+    harness = _setup(
+        tmp_path,
+        provider=_DelayDispatchProvider(child_delay=0),
+        max_workers=3,
+    )
+    try:
+        child = await harness.service.spawn(
+            parent_run_id=harness.parent_run_id,
+            request_id="item_profile_child",
+            message="child task",
+            task_name="profile child",
+            cancellation=CancellationToken(),
+            provider_id="scripted",
+            model_id="scripted-v2",
+            reasoning_effort="high",
+        )
+        thread_id = str(child["threadId"])
+        assert child["providerId"] == "scripted"
+        assert child["modelId"] == "scripted-v2"
+        assert child["reasoningEffort"] == "high"
+        await _wait_for_status(harness.store, str(child["runId"]), {"completed"})
+
+        listed = await harness.service.list_agents(
+            caller_thread_id=harness.parent_thread_id,
+            path_prefix=None,
+        )
+        assert listed[0]["providerId"] == "scripted"
+        assert listed[0]["modelId"] == "scripted-v2"
+        assert listed[0]["reasoningEffort"] == "high"
+
+        inherited = await harness.service.followup_task(
+            caller_thread_id=harness.parent_thread_id,
+            parent_run_id=harness.parent_run_id,
+            request_id="item_profile_followup",
+            target=thread_id,
+            message="continue with the same profile",
+            cancellation=CancellationToken(),
+        )
+        assert inherited["providerId"] == "scripted"
+        assert inherited["modelId"] == "scripted-v2"
+        assert inherited["reasoningEffort"] == "high"
+        await _wait_for_status(harness.store, str(inherited["runId"]), {"completed"})
+
+        overridden = await harness.service.followup_task(
+            caller_thread_id=harness.parent_thread_id,
+            parent_run_id=harness.parent_run_id,
+            request_id="item_profile_override",
+            target=thread_id,
+            message="switch profile",
+            cancellation=CancellationToken(),
+            provider_id="scripted",
+            model_id="scripted-v1",
+            reasoning_effort="low",
+        )
+        assert overridden["providerId"] == "scripted"
+        assert overridden["modelId"] == "scripted-v1"
+        assert overridden["reasoningEffort"] == "low"
+        await _wait_for_status(harness.store, str(overridden["runId"]), {"completed"})
+
+        waited = await harness.service.wait(
+            caller_thread_id=harness.parent_thread_id,
+            target=thread_id,
+            timeout_ms=1_000,
+            cancellation=CancellationToken(),
+        )
+        assert waited["providerId"] == "scripted"
+        assert waited["modelId"] == "scripted-v1"
+        assert waited["reasoningEffort"] == "low"
+    finally:
+        await harness.aclose()
+
+
+@pytest.mark.asyncio
+async def test_agent_execution_profile_rejects_invalid_overrides(tmp_path: Path) -> None:
+    harness = _setup(
+        tmp_path,
+        provider=_DelayDispatchProvider(child_delay=0),
+        max_workers=2,
+    )
+    try:
+        cases = (
+            ({"provider_id": "scripted"}, "agent_execution_config_invalid"),
+            (
+                {"provider_id": "scripted", "model_id": "scripted-no-tools"},
+                "agent_execution_config_invalid",
+            ),
+            (
+                {"provider_id": "missing", "model_id": "missing-model"},
+                "agent_execution_config_invalid",
+            ),
+        )
+        for index, (overrides, expected_code) in enumerate(cases):
+            with pytest.raises(AgentControlError) as raised:
+                await harness.service.spawn(
+                    parent_run_id=harness.parent_run_id,
+                    request_id=f"item_invalid_profile_{index}",
+                    message="child task",
+                    task_name=f"invalid profile {index}",
+                    cancellation=CancellationToken(),
+                    **overrides,
+                )
+            assert raised.value.code == expected_code
+    finally:
+        await harness.aclose()
+
+
+@pytest.mark.asyncio
 async def test_followup_task_requires_scheduler_capacity(tmp_path: Path) -> None:
     harness = _setup(
         tmp_path,
@@ -1262,6 +1398,9 @@ async def test_agent_tools_validate_arguments_and_return_receipts() -> None:
             "nickname": "Child",
             "status": "queued",
             "summary": "",
+            "providerId": "scripted",
+            "modelId": "scripted-v2",
+            "reasoningEffort": "high",
         },
         {
             "threadId": "thread_child",
@@ -1271,6 +1410,9 @@ async def test_agent_tools_validate_arguments_and_return_receipts() -> None:
             "status": "completed",
             "summary": "done",
             "timedOut": False,
+            "providerId": "scripted",
+            "modelId": "scripted-v2",
+            "reasoningEffort": "high",
         },
     )
     context = ToolExecutionContext("run_parent", 1, "item_child", "thread_parent", None)
@@ -1292,7 +1434,13 @@ async def test_agent_tools_validate_arguments_and_return_receipts() -> None:
         ToolCall(
             "call_spawn",
             "spawn_agent",
-            {"message": "do it", "task_name": "Child"},
+            {
+                "message": "do it",
+                "task_name": "Child",
+                "provider_id": "scripted",
+                "model_id": "scripted-v2",
+                "reasoning_effort": "high",
+            },
         ),
         cancellation=CancellationToken(),
         context=context,
@@ -1301,6 +1449,12 @@ async def test_agent_tools_validate_arguments_and_return_receipts() -> None:
     assert accepted.details["threadId"] == "thread_child"
     assert backend.spawn_calls[-1]["message"] == "do it"
     assert backend.spawn_calls[-1]["task_name"] == "Child"
+    assert backend.spawn_calls[-1]["provider_id"] == "scripted"
+    assert backend.spawn_calls[-1]["model_id"] == "scripted-v2"
+    assert backend.spawn_calls[-1]["reasoning_effort"] == "high"
+    assert accepted.details["providerId"] == "scripted"
+    assert accepted.details["modelId"] == "scripted-v2"
+    assert accepted.details["reasoningEffort"] == "high"
 
     wait = WaitAgentTool(backend)
     waited = await wait.execute(
@@ -1314,6 +1468,9 @@ async def test_agent_tools_validate_arguments_and_return_receipts() -> None:
     assert backend.wait_calls[-1]["caller_thread_id"] == "thread_parent"
     assert backend.wait_calls[-1]["target"] == "thread_child"
     assert waited.details["status"] == "completed"
+    assert waited.details["providerId"] == "scripted"
+    assert waited.details["modelId"] == "scripted-v2"
+    assert waited.details["reasoningEffort"] == "high"
 
 
 def test_agent_message_content_escapes_wrapper_markers() -> None:
@@ -1376,6 +1533,9 @@ async def test_agent_control_tools_validate_and_project_results() -> None:
             "taskName": "root/child",
             "nickname": "Child",
             "status": "running",
+            "providerId": "scripted",
+            "modelId": "scripted-v2",
+            "reasoningEffort": "high",
         },
         followup_payload={
             "accepted": True,
@@ -1385,6 +1545,9 @@ async def test_agent_control_tools_validate_and_project_results() -> None:
             "taskName": "root/child",
             "nickname": "Child",
             "status": "queued",
+            "providerId": "scripted",
+            "modelId": "scripted-v1",
+            "reasoningEffort": "low",
         },
         interrupt_payload={
             "threadId": "thread_child",
@@ -1439,6 +1602,9 @@ async def test_agent_control_tools_validate_and_project_results() -> None:
         "taskName": "root/child",
         "nickname": "Child",
         "status": "running",
+        "providerId": "scripted",
+        "modelId": "scripted-v2",
+        "reasoningEffort": "high",
     }
     assert backend.send_calls[-1] == {
         "caller_thread_id": "thread_parent",
@@ -1451,7 +1617,13 @@ async def test_agent_control_tools_validate_and_project_results() -> None:
         ToolCall(
             "call_followup",
             "followup_task",
-            {"target": "root/child", "message": "next task"},
+            {
+                "target": "root/child",
+                "message": "next task",
+                "provider_id": "scripted",
+                "model_id": "scripted-v1",
+                "reasoning_effort": "low",
+            },
         ),
         cancellation=CancellationToken(),
         context=context,
@@ -1465,6 +1637,9 @@ async def test_agent_control_tools_validate_and_project_results() -> None:
         "taskName": "root/child",
         "nickname": "Child",
         "status": "queued",
+        "providerId": "scripted",
+        "modelId": "scripted-v1",
+        "reasoningEffort": "low",
     }
     followup_call = backend.followup_calls[-1]
     assert {
@@ -1475,6 +1650,9 @@ async def test_agent_control_tools_validate_and_project_results() -> None:
             "request_id",
             "target",
             "message",
+            "provider_id",
+            "model_id",
+            "reasoning_effort",
         )
     } == {
         "caller_thread_id": "thread_parent",
@@ -1482,6 +1660,9 @@ async def test_agent_control_tools_validate_and_project_results() -> None:
         "request_id": "item_control",
         "target": "root/child",
         "message": "next task",
+        "provider_id": "scripted",
+        "model_id": "scripted-v1",
+        "reasoning_effort": "low",
     }
     assert isinstance(followup_call["cancellation"], CancellationToken)
 

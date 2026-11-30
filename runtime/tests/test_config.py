@@ -757,8 +757,26 @@ def test_model_context_window_persists_and_frozen_snapshot_remains_unchanged(
     assert "reasoning_effort: high" in store.path.read_text(encoding="utf-8")
     assert reloaded.model_summaries()[0] == updated
     assert frozen.context_window == 65536
+    assert frozen.reasoning_effort is None
+    assert reloaded.execution_snapshot("deepseek", "model").reasoning_effort == "high"
     store.set_model_enabled("deepseek", "model", False)
     assert store.model_summaries()[0].context_window == 131072
+
+
+def test_execution_snapshot_accepts_supported_reasoning_override(tmp_path: Path) -> None:
+    store = ConfigStore(tmp_path)
+    store.configure_deepseek(
+        api_key="test-reasoning-secret",
+        models=[ModelInput("model", "Model", 65536)],
+    )
+    store.set_model_limits("deepseek", "model", 65536, "high", ("low", "high"))
+
+    frozen = store.execution_snapshot("deepseek", "model", reasoning_effort="low")
+
+    assert frozen.reasoning_effort == "low"
+    assert frozen.public_wire()["reasoningEffort"] == "low"
+    with pytest.raises(ConfigError, match="not supported"):
+        store.execution_snapshot("deepseek", "model", reasoning_effort="max")
 
 
 @pytest.mark.parametrize(

@@ -343,7 +343,10 @@ class AgentLoop:
                     ),
                     budget_snapshot=prepared.step_input.budget,
                 )
-                request = self._context_builder.build_request(plan)
+                request = self._context_builder.build_request(
+                    plan,
+                    reasoning_effort=config.reasoning_effort,
+                )
             except Exception as error:
                 await self._publish_terminal_events(
                     self._store.fail_provider_step(
@@ -447,6 +450,7 @@ class AgentLoop:
             ),
             tools=(),
             max_output_tokens=summary_output_tokens,
+            reasoning_effort=config.reasoning_effort,
         )
         prepared_event = self._store.begin_auxiliary_model_call(
             config.run_id,
@@ -574,6 +578,7 @@ class AgentLoop:
             ),
             tools=(),
             max_output_tokens=_COMPLETION_CHECK_OUTPUT_TOKENS,
+            reasoning_effort=config.reasoning_effort,
         )
         prepared_event = self._store.begin_auxiliary_model_call(
             run_id,
@@ -1272,6 +1277,7 @@ class AgentLoop:
                     base_url=None,
                     model_id=frame.model_id,
                     supports_tools=True,
+                    reasoning_effort=frame.reasoning_effort,
                 )
             else:
                 current_provider = resolver(frame.provider_id, frame.model_id)
@@ -1282,6 +1288,7 @@ class AgentLoop:
         current_provider = replace(
             current_provider,
             context_window=frame.context_window,
+            reasoning_effort=frame.reasoning_effort,
         )
         if current_provider.fingerprint != frame.public_provider_config_fingerprint:
             raise RunInputDriftError("provider_configuration_changed")

@@ -6,6 +6,8 @@ import asyncio
 import os
 import re
 from collections.abc import Awaitable, Callable, Mapping
+from contextlib import suppress
+from dataclasses import dataclass, replace
 from typing import Any, Protocol
 
 from ..agent.scheduler import AgentCapacityError, AgentCapacityLease
@@ -15,7 +17,7 @@ from ..agent_identity import AgentIdentity, AgentThreadSnapshot
 from ..agent_notice import AGENT_NOTICE_STATUSES
 from ..cancellation import CancellationToken
 from ..domain import CommandOutcome, JsonObject, PreparedTurn
-from ..run_input import RunConfig
+from ..run_input import ProviderExecutionSnapshot, RunConfig, RunConfigTemplate
 from ..storage.store import SqliteRuntimeStore
 from .models import AgentControlError
 from .registry import AgentRegistry
@@ -25,6 +27,7 @@ PublishEvent = Callable[[Any], Awaitable[None]]
 ReserveCapacity = Callable[[], AgentCapacityLease]
 CancelRun = Callable[[str], Awaitable[bool]]
 SteerRun = Callable[[str, str, str], Awaitable[bool]]
+ResolveExecution = Callable[[str, str, str | None], ProviderExecutionSnapshot]
 
 AGENT_MAX_DEPTH_ENV = "IKAROS_SUBAGENT_MAX_DEPTH"
 DEFAULT_AGENT_MAX_DEPTH = 2
@@ -32,6 +35,15 @@ MIN_AGENT_MAX_DEPTH = 1
 MAX_AGENT_MAX_DEPTH = 8
 AGENT_MAX_ACTIVE_PER_RUN = 4
 DEFAULT_CLOSE_TIMEOUT_SECONDS = 10.0
+
+
+@dataclass(frozen=True, slots=True)
+class _ExecutionSelection:
+    template: RunConfigTemplate
+
+    @property
+    def provider(self) -> ProviderExecutionSnapshot:
+        return self.template.provider
 
 
 class ThreadArchiver(Protocol):
@@ -78,6 +90,7 @@ class AgentControlService:
         reserve_capacity: ReserveCapacity,
         cancel_run: CancelRun,
         steer_run: SteerRun,
+        resolve_execution: ResolveExecution,
         threads: ThreadArchiver,
         registry: AgentRegistry | None = None,
         max_depth: int | None = None,
@@ -109,6 +122,7 @@ class AgentControlService:
         self._reserve_capacity = reserve_capacity
         self._cancel_run = cancel_run
         self._steer_run = steer_run
+        self._resolve_execution = resolve_execution
         self._threads = threads
         self._max_depth = resolved_depth
         self._max_active_per_run = max_active_per_run
@@ -174,6 +188,9 @@ class AgentControlService:
         message: str,
         task_name: str,
         cancellation: CancellationToken,
+        provider_id: str | None = None,
+        model_id: str | None = None,
+        reasoning_effort: str | None = None,
     ) -> JsonObject:
         cancellation.raise_if_cancelled()
         async with self._start_lock:
@@ -184,6 +201,9 @@ class AgentControlService:
                 message=message,
                 task_name=task_name,
                 cancellation=cancellation,
+                provider_id=provider_id,
+                model_id=model_id,
+                reasoning_effort=reasoning_effort,
             )
 
     async def _spawn_locked(
@@ -194,19 +214,38 @@ class AgentControlService:
         message: str,
         task_name: str,
         cancellation: CancellationToken,
+        provider_id: str | None,
+        model_id: str | None,
+        reasoning_effort: str | None,
     ) -> JsonObject:
         if not message.strip():
             raise AgentControlError("invalid_arguments", "message must be non-empty")
         if not task_name.strip() or len(task_name) > AGENT_TASK_NAME_MAX_CHARS:
             raise AgentControlError("invalid_arguments", "task_name is invalid")
+        if (provider_id is None) != (model_id is None):
+            raise AgentControlError(
+                "agent_execution_config_invalid",
+                "provider_id and model_id must be provided together",
+            )
         parent_config = self._store.get_run_config(parent_run_id)
         child_title = task_name.strip()
         request_key = f"subagent-thread:{request_id}"
         existing = self._registry.get_by_client_request_id(request_key)
         if existing is not None:
+            profile_conflict = (
+                provider_id is not None
+                and (
+                    provider_id.strip() != existing.provider_id
+                    or (model_id or "").strip() != existing.model_id
+                )
+            ) or (
+                reasoning_effort is not None
+                and reasoning_effort.strip() != existing.reasoning_effort
+            )
             if (
                 existing.parent_thread_id != parent_config.thread_id
                 or existing.nickname != child_title
+                or (existing.latest_run_id is not None and profile_conflict)
             ):
                 raise AgentControlError(
                     "agent_request_conflict",
@@ -215,6 +254,14 @@ class AgentControlService:
             if existing.latest_run_id is not None:
                 return self._payload(existing, timed_out=False)
 
+        selection = self._execution_selection(
+            base_config=parent_config,
+            provider_id=provider_id,
+            model_id=model_id,
+            reasoning_effort=reasoning_effort,
+            require_tools=True,
+            refresh=True,
+        )
         parent_identity = self._store.agent_identity(parent_config.thread_id)
         parent_depth = parent_identity.depth if parent_identity is not None else 0
         if existing is None and parent_depth >= self._max_depth:
@@ -236,6 +283,7 @@ class AgentControlService:
                 child_title=child_title,
                 child_depth=child_depth,
                 parent_config=parent_config,
+                selection=selection,
                 existing=existing,
                 capacity=capacity,
                 cancellation=cancellation,
@@ -316,6 +364,9 @@ class AgentControlService:
         target: str,
         message: str,
         cancellation: CancellationToken,
+        provider_id: str | None = None,
+        model_id: str | None = None,
+        reasoning_effort: str | None = None,
     ) -> JsonObject:
         cancellation.raise_if_cancelled()
         async with self._start_lock:
@@ -327,6 +378,9 @@ class AgentControlService:
                 target=target,
                 message=message,
                 cancellation=cancellation,
+                provider_id=provider_id,
+                model_id=model_id,
+                reasoning_effort=reasoning_effort,
             )
 
     async def _followup_task_locked(
@@ -338,6 +392,9 @@ class AgentControlService:
         target: str,
         message: str,
         cancellation: CancellationToken,
+        provider_id: str | None,
+        model_id: str | None,
+        reasoning_effort: str | None,
     ) -> JsonObject:
         if not message.strip():
             raise AgentControlError("invalid_arguments", "message must be non-empty")
@@ -348,6 +405,10 @@ class AgentControlService:
             include_closed=True,
         )
         thread = self._store.get_thread(record.thread_id).thread
+        base_config = parent_config
+        if record.latest_run_id is not None:
+            with suppress(LookupError):
+                base_config = self._store.get_run_config(record.latest_run_id)
         content = self._communication_content(
             caller_thread_id=caller_thread_id,
             kind="task",
@@ -358,12 +419,20 @@ class AgentControlService:
             thread_id=record.thread_id,
             branch_id=thread.default_branch_id,
             content=content,
-            provider_id=parent_config.provider_id,
-            model_id=parent_config.model_id,
+            provider_id=base_config.provider_id,
+            model_id=base_config.model_id,
             client_request_id=client_request_id,
         )
         if existing is not None:
             return self._followup_payload(existing, record)
+        selection = self._execution_selection(
+            base_config=base_config,
+            provider_id=provider_id,
+            model_id=model_id,
+            reasoning_effort=reasoning_effort,
+            require_tools=True,
+            refresh=True,
+        )
         if self._store.thread_has_active_run(record.thread_id):
             raise AgentControlError(
                 "agent_busy",
@@ -383,7 +452,7 @@ class AgentControlService:
                 thread_id=record.thread_id,
                 branch_id=thread.default_branch_id,
                 content=content,
-                run_config_template=parent_config.template,
+                run_config_template=selection.template,
                 client_request_id=client_request_id,
             )
             if not prepared.newly_created:
@@ -532,6 +601,7 @@ class AgentControlService:
         child_title: str,
         child_depth: int,
         parent_config: RunConfig,
+        selection: _ExecutionSelection,
         existing: AgentThreadSnapshot | None,
         capacity: AgentCapacityLease,
         cancellation: CancellationToken,
@@ -568,7 +638,7 @@ class AgentControlService:
             thread_id=thread.id,
             branch_id=thread.default_branch_id,
             content=message,
-            run_config_template=parent_config.template,
+            run_config_template=selection.template,
             client_request_id=f"subagent-turn:{request_id}",
         )
         if not prepared.newly_created:
@@ -614,6 +684,66 @@ class AgentControlService:
             nickname=task_name,
         )
 
+    def _execution_selection(
+        self,
+        *,
+        base_config: RunConfig,
+        provider_id: str | None,
+        model_id: str | None,
+        reasoning_effort: str | None,
+        require_tools: bool,
+        refresh: bool = False,
+    ) -> _ExecutionSelection:
+        if (provider_id is None) != (model_id is None):
+            raise AgentControlError(
+                "agent_execution_config_invalid",
+                "provider_id and model_id must be provided together",
+            )
+        for label, value in (
+            ("provider_id", provider_id),
+            ("model_id", model_id),
+            ("reasoning_effort", reasoning_effort),
+        ):
+            if value is not None and (not isinstance(value, str) or not value.strip()):
+                raise AgentControlError(
+                    "agent_execution_config_invalid",
+                    f"{label} must be a non-empty string",
+                )
+        try:
+            if provider_id is not None and model_id is not None:
+                provider = self._resolve_execution(
+                    provider_id.strip(),
+                    model_id.strip(),
+                    reasoning_effort.strip() if reasoning_effort is not None else None,
+                )
+            elif reasoning_effort is not None:
+                provider = self._resolve_execution(
+                    base_config.provider_id,
+                    base_config.model_id,
+                    reasoning_effort.strip(),
+                )
+            elif refresh:
+                provider = self._resolve_execution(
+                    base_config.provider_id,
+                    base_config.model_id,
+                    base_config.reasoning_effort,
+                )
+            else:
+                provider = base_config.template.provider
+        except ValueError as error:
+            raise AgentControlError(
+                "agent_execution_config_invalid",
+                str(error),
+            ) from error
+        if require_tools and not provider.supports_tools:
+            raise AgentControlError(
+                "agent_execution_config_invalid",
+                "selected Agent model does not support tools",
+            )
+        return _ExecutionSelection(
+            template=replace(base_config.template, provider=provider)
+        )
+
     def _communication_content(
         self,
         *,
@@ -644,6 +774,9 @@ class AgentControlService:
             "taskName": record.path,
             "nickname": record.nickname,
             "status": record.latest_run_status,
+            "providerId": record.provider_id,
+            "modelId": record.model_id,
+            "reasoningEffort": record.reasoning_effort,
         }
 
     def _followup_payload(
@@ -651,6 +784,7 @@ class AgentControlService:
         prepared: PreparedTurn,
         record: AgentThreadSnapshot,
     ) -> JsonObject:
+        config = self._store.get_run_config(prepared.run_id)
         return {
             "accepted": True,
             "threadId": prepared.thread_id,
@@ -659,6 +793,9 @@ class AgentControlService:
             "taskName": record.path,
             "nickname": record.nickname,
             "status": self._store.run_status(prepared.run_id),
+            "providerId": config.provider_id,
+            "modelId": config.model_id,
+            "reasoningEffort": config.reasoning_effort,
         }
 
     def _payload(self, record: AgentThreadSnapshot, *, timed_out: bool) -> JsonObject:

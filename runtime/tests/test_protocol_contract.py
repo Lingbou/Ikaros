@@ -204,8 +204,8 @@ def test_golden_trace_notifications_rebuild_the_production_projections(
 
 
 def test_protocol_registries_are_unique_and_do_not_use_display_tool_ids() -> None:
-    assert PROTOCOL_VERSION == 15
-    assert JOURNAL_EVENT_SCHEMA_VERSION == 13
+    assert PROTOCOL_VERSION == 16
+    assert JOURNAL_EVENT_SCHEMA_VERSION == 14
     assert protocol_manifest()["attachments"] == {
         "kinds": list(ATTACHMENT_KINDS),
         "imageMimeTypes": list(ATTACHMENT_IMAGE_MIME_TYPES),

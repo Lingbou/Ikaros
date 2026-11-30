@@ -1723,7 +1723,14 @@ describe("Agent completion notices", () => {
         item: agentItem("result-send", "tool_result", "send_message", {
           callId: "provider-result-send",
           toolCallItemId: "call-send",
-          result: { accepted: true, delivery: "steered", output: "Delivered guidance" },
+          result: {
+            accepted: true,
+            delivery: "steered",
+            providerId: "scripted",
+            modelId: "scripted-v2",
+            reasoningEffort: "high",
+            output: "Delivered guidance",
+          },
         }),
       }),
       event(10, "item.completed", "turn-agent-control", "run-agent-control", "call-followup", {
@@ -1740,7 +1747,13 @@ describe("Agent completion notices", () => {
           {
             callId: "provider-result-followup",
             toolCallItemId: "call-followup",
-            result: { errorCode: "agent_busy", output: "Agent already has an active Run" },
+            result: {
+              errorCode: "agent_busy",
+              providerId: "scripted",
+              modelId: "scripted-v1",
+              reasoningEffort: "low",
+              output: "Agent already has an active Run",
+            },
           },
           "failed",
         ),
@@ -1769,11 +1782,21 @@ describe("Agent completion notices", () => {
       {
         toolName: "send_message",
         summary: { source: "app", kind: "result.agentMessageSent" },
+        details: {
+          providerId: "scripted",
+          modelId: "scripted-v2",
+          reasoningEffort: "high",
+        },
       },
       {
         toolName: "followup_task",
         status: "error",
         summary: { source: "app", kind: "result.agentFollowupFailed" },
+        details: {
+          providerId: "scripted",
+          modelId: "scripted-v1",
+          reasoningEffort: "low",
+        },
       },
     ]);
   });
