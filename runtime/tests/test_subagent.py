@@ -1,4 +1,4 @@
-"""Subagent tool: child sessions spawned from inside a Run."""
+"""Codex-style Agent spawn, completion delivery, and bounded waits."""
 
 from __future__ import annotations
 
@@ -11,7 +11,12 @@ from typing import Any
 
 import pytest
 
-from ikaros_runtime.agent import AgentLoop, AgentScheduler
+from ikaros_runtime.agent import (
+    AgentLoop,
+    AgentScheduler,
+    ContextBuilder,
+    ModelInputPlanner,
+)
 from ikaros_runtime.cancellation import CancellationToken
 from ikaros_runtime.domain import JournalEvent, JsonObject
 from ikaros_runtime.providers.base import (
@@ -32,124 +37,27 @@ from ikaros_runtime.services.subagents import (
     subagent_depth_limit,
 )
 from ikaros_runtime.storage import SqliteRuntimeStore
+from ikaros_runtime.storage.context_history import select_context_revision
 from ikaros_runtime.tools import (
     FullAccessPolicy,
-    SubagentTool,
-    ThreadReadTool,
+    SpawnAgentTool,
     ToolCall,
-    ToolDefinition,
     ToolExecutionContext,
     ToolExecutor,
     ToolRegistry,
-    ToolResult,
+    WaitAgentTool,
 )
 
-from .fakes.scripted_provider import ScriptedProvider
 from .helpers import prepare_turn
 
 
-class _BackendStub:
-    async def spawn(self, **_: object) -> JsonObject:  # pragma: no cover - unused
-        raise AssertionError("backend stub must not be called")
-
-
-class _RecordingBackend:
-    def __init__(self, payload: JsonObject) -> None:
-        self.payload = payload
-        self.calls: list[dict[str, object]] = []
-
-    async def spawn(self, **kwargs: object) -> JsonObject:
-        self.calls.append(kwargs)
-        return self.payload
-
-
-class _FailingBackend:
-    async def spawn(self, **_: object) -> JsonObject:
-        raise SubagentError(
-            "subagent_depth_limit",
-            "Subagent depth limit reached (max 2); this Run is already at depth 2.",
-        )
-
-
-class _SlowProvider:
-    id = "scripted"
-    model_id = "scripted-v1"
-
-    def __init__(self, delay: float = 30.0) -> None:
-        self.delay = delay
-
-    async def stream(
-        self,
-        request: ProviderRequest,
-        *,
-        cancellation: CancellationToken,
-    ) -> AsyncIterator[ProviderEvent]:
-        del request
-        await cancellation.sleep(self.delay)
-        yield TextDelta("slow child finished")
-        yield ResponseCompleted()
-
-
-_LONG_ANSWER = "L" * 5_000
-
-
-class _LongAnswerProvider:
-    id = "scripted"
-    model_id = "scripted-v1"
-
-    async def stream(
-        self,
-        request: ProviderRequest,
-        *,
-        cancellation: CancellationToken,
-    ) -> AsyncIterator[ProviderEvent]:
-        del request, cancellation
-        yield TextDelta(_LONG_ANSWER)
-        yield ResponseCompleted()
-
-
-class _NestingProvider:
-    """Ask every child to spawn one more child, then answer."""
+class _DelayDispatchProvider:
+    """Parent dispatches, then completes; children sleep before answering."""
 
     id = "scripted"
     model_id = "scripted-v1"
 
-    async def stream(
-        self,
-        request: ProviderRequest,
-        *,
-        cancellation: CancellationToken,
-    ) -> AsyncIterator[ProviderEvent]:
-        del cancellation
-        users = [message.content for message in request.messages if message.role == "user"]
-        tool_results = [
-            message for message in request.messages if message.role == "tool"
-        ]
-        if tool_results:
-            latest = json.loads(tool_results[-1].content)
-            if latest.get("errorCode") == "subagent_depth_limit":
-                yield TextDelta("depth limit reached")
-            else:
-                yield TextDelta(f"finished {users[-1]}")
-            yield ResponseCompleted()
-            return
-        yield ToolCallCompleted(
-            ToolCall(
-                id=f"call_nesting_{len(users)}",
-                name="subagent",
-                arguments={"prompt": f"{users[-1]} child"},
-            )
-        )
-        yield ResponseCompleted()
-
-
-class _DispatchProvider:
-    """Parent dispatches a slow child with wait=false, then keeps working."""
-
-    id = "scripted"
-    model_id = "scripted-v1"
-
-    def __init__(self, child_delay: float = 1.0) -> None:
+    def __init__(self, child_delay: float = 0.25) -> None:
         self.child_delay = child_delay
 
     async def stream(
@@ -159,35 +67,32 @@ class _DispatchProvider:
         cancellation: CancellationToken,
     ) -> AsyncIterator[ProviderEvent]:
         users = [message.content for message in request.messages if message.role == "user"]
-        tool_results = [
-            message for message in request.messages if message.role == "tool"
-        ]
-        last_user = users[-1]
-        if last_user == "parent dispatch task" and not tool_results:
-            yield ToolCallCompleted(
-                ToolCall(
-                    id="call_dispatch_child",
-                    name="subagent",
-                    arguments={"prompt": "child work", "wait": False},
+        tool_results = [message for message in request.messages if message.role == "tool"]
+        last_user = users[-1] if users else ""
+        if last_user == "parent task":
+            if not tool_results:
+                yield ToolCallCompleted(
+                    ToolCall(
+                        id="call_dispatch_child",
+                        name="spawn_agent",
+                        arguments={
+                            "message": "child task",
+                            "task_name": "child work",
+                        },
+                    )
                 )
-            )
+                yield ResponseCompleted()
+                return
+            yield TextDelta("parent done")
             yield ResponseCompleted()
             return
-        if last_user == "child work":
-            await cancellation.sleep(self.child_delay)
-            yield TextDelta("child finished")
-            yield ResponseCompleted()
-            return
-        if tool_results:
-            yield TextDelta("parent continued")
-            yield ResponseCompleted()
-            return
-        yield TextDelta(f"unexpected task: {last_user}")
+        await cancellation.sleep(self.child_delay)
+        yield TextDelta("child finished")
         yield ResponseCompleted()
 
 
-class _InlineProvider:
-    """Parent waits for the child inline; the scheduler has only one worker."""
+class _NestingProvider:
+    """Every child spawns one more child until the configured depth is rejected."""
 
     id = "scripted"
     model_id = "scripted-v1"
@@ -200,30 +105,43 @@ class _InlineProvider:
     ) -> AsyncIterator[ProviderEvent]:
         del cancellation
         users = [message.content for message in request.messages if message.role == "user"]
-        tool_results = [
-            message for message in request.messages if message.role == "tool"
-        ]
-        last_user = users[-1]
-        if last_user == "inline parent task" and not tool_results:
-            yield ToolCallCompleted(
-                ToolCall(
-                    id="call_inline_child",
-                    name="subagent",
-                    arguments={"prompt": "inline child task"},
-                )
-            )
-            yield ResponseCompleted()
-            return
-        if last_user == "inline child task":
-            yield TextDelta("inline child done")
-            yield ResponseCompleted()
-            return
+        tool_results = [message for message in request.messages if message.role == "tool"]
+        latest_user = users[-1] if users else request.messages[0].content
         if tool_results:
-            yield TextDelta("inline parent done")
+            latest = json.loads(tool_results[-1].content)
+            if latest.get("errorCode") == "subagent_depth_limit":
+                yield TextDelta("depth limit reached")
+            else:
+                yield TextDelta(f"finished {latest_user}")
             yield ResponseCompleted()
             return
-        yield TextDelta(f"unexpected task: {last_user}")
+        yield ToolCallCompleted(
+            ToolCall(
+                id=f"call_nesting_{latest_user}",
+                name="spawn_agent",
+                arguments={
+                    "message": f"{latest_user} child",
+                    "task_name": f"{latest_user} child"[:200],
+                },
+            )
+        )
         yield ResponseCompleted()
+
+
+class _RecordingBackend:
+    def __init__(self, spawn_payload: JsonObject, wait_payload: JsonObject) -> None:
+        self.spawn_payload = spawn_payload
+        self.wait_payload = wait_payload
+        self.spawn_calls: list[dict[str, object]] = []
+        self.wait_calls: list[dict[str, object]] = []
+
+    async def spawn(self, **kwargs: object) -> JsonObject:
+        self.spawn_calls.append(kwargs)
+        return self.spawn_payload
+
+    async def wait(self, **kwargs: object) -> JsonObject:
+        self.wait_calls.append(kwargs)
+        return self.wait_payload
 
 
 @dataclass
@@ -235,6 +153,7 @@ class _Harness:
     scheduler: AgentScheduler
     parent_run_id: str
     parent_thread_id: str
+    parent_branch_id: str
     enqueued: list[str]
     baseline_seq: int
 
@@ -247,7 +166,7 @@ class _Harness:
 def _setup(
     tmp_path: Path,
     *,
-    provider: Any = None,
+    provider: Any,
     max_depth: int = DEFAULT_SUBAGENT_MAX_DEPTH,
     max_workers: int = 2,
     max_active_per_run: int = SUBAGENT_MAX_ACTIVE_PER_RUN,
@@ -261,35 +180,28 @@ def _setup(
     async def publish(event: JournalEvent) -> None:
         events.append(event)
 
-    async def run_child(run_id: str, cancellation: CancellationToken) -> None:
-        await runtime["loop"].run(run_id, cancellation)
-
     async def enqueue(run_id: str) -> None:
         enqueued.append(run_id)
         await runtime["scheduler"].enqueue(run_id)
 
-    async def cancel(run_id: str) -> None:
-        await runtime["scheduler"].cancel(run_id)
-
     service = SubagentService(
         store=store,
-        run_child=run_child,
         publish=publish,
         enqueue=enqueue,
-        cancel=cancel,
         max_depth=max_depth,
         max_active_per_run=max_active_per_run,
     )
-    executor = ToolExecutor(ToolRegistry([SubagentTool(service)]), FullAccessPolicy())
-    active_provider = provider if provider is not None else ScriptedProvider()
+    executor = ToolExecutor(
+        ToolRegistry([SpawnAgentTool(service), WaitAgentTool(service)]),
+        FullAccessPolicy(),
+    )
 
-    def notify(config: Any, status: str) -> None:
-        del status
-        service.notify_run_terminal(config.run_id)
+    async def notify(config: Any, status: str) -> None:
+        await service.notify_run_terminal(config.run_id, status)
 
     loop = AgentLoop(
         store,
-        {ScriptedProvider.id: active_provider},
+        {_DelayDispatchProvider.id: provider},
         publish,
         executor,
         on_run_terminal=notify,
@@ -316,6 +228,7 @@ def _setup(
         scheduler=scheduler,
         parent_run_id=turn.run_id,
         parent_thread_id=thread.id,
+        parent_branch_id=thread.default_branch_id,
         enqueued=enqueued,
         baseline_seq=store.latest_sequence(),
     )
@@ -340,81 +253,41 @@ async def _wait_for_status(
         await asyncio.sleep(0.01)
 
 
-async def _wait_for_depth(
-    service: SubagentService,
-    run_id: str,
-    expected: int,
+async def _wait_for_agent_runs_to_settle(
+    store: SqliteRuntimeStore,
     *,
     deadline_seconds: float = 5.0,
-) -> None:
+) -> list[str]:
     deadline = asyncio.get_running_loop().time() + deadline_seconds
-    while service.depth(run_id) != expected:
+    while True:
+        rows = store._connection.execute(
+            "SELECT id FROM threads WHERE origin = 'agent' ORDER BY created_at, id"
+        ).fetchall()
+        thread_ids = [str(row["id"]) for row in rows]
+        statuses = [
+            store.run_status(store.latest_run_id_for_thread(thread_id))
+            for thread_id in thread_ids
+        ]
+        if thread_ids and all(
+            status in {"completed", "failed", "cancelled"} for status in statuses
+        ):
+            return thread_ids
         if asyncio.get_running_loop().time() >= deadline:
-            raise AssertionError(
-                f"run {run_id} depth did not reach {expected}; "
-                f"last depth {service.depth(run_id)}"
-            )
+            raise AssertionError(f"Agent Runs did not settle; statuses={statuses}")
         await asyncio.sleep(0.01)
 
 
-def _thread_by_title(store: SqliteRuntimeStore, title: str) -> str:
-    # Agent Threads are deliberately absent from the conversation catalog.
-    row = store._connection.execute(
-        "SELECT id FROM threads WHERE title = ? ORDER BY created_at LIMIT 1",
-        (title,),
-    ).fetchone()
-    if row is None:
-        raise AssertionError(f"thread {title!r} was not found")
-    return str(row["id"])
-
-
-def _run_id_for_thread(store: SqliteRuntimeStore, thread_id: str) -> str:
-    payload = store.read_thread_slice(thread_id=thread_id)
-    run_ids = {
-        str(item["runId"])
-        for item in payload["items"]
-        if isinstance(item, dict) and item.get("runId")
-    }
-    if len(run_ids) == 1:
-        return run_ids.pop()
-    active_run = payload["thread"].get("activeRun")
-    if isinstance(active_run, dict) and active_run.get("id"):
-        return str(active_run["id"])
-    raise AssertionError(f"thread {thread_id} does not expose one Run ID")
-
-
-def _assert_journal_order(events: list[JournalEvent]) -> None:
-    sequences = [event.seq for event in events]
-    assert sequences == sorted(sequences)
-    assert len(set(sequences)) == len(sequences)
+def _agent_thread(store: SqliteRuntimeStore) -> str:
+    rows = store._connection.execute(
+        "SELECT id FROM threads WHERE origin = 'agent' ORDER BY created_at, id"
+    ).fetchall()
+    assert len(rows) == 1
+    return str(rows[0]["id"])
 
 
 def _assert_publishes_every_journal_event(harness: _Harness) -> None:
-    """Subscribers must receive every Journal event, with no holes.
-
-    The Runtime fans events out strictly in seq order, so a single unpublished
-    event leaves every later event buffered forever: connected clients then hang
-    on a Run that already settled.
-    """
-
     persisted, _latest = harness.store.replay_events(harness.baseline_seq, 10_000)
-    assert [event.seq for event in harness.events] == [
-        event.seq for event in persisted
-    ]
-
-
-def _assert_run_settles_last(events: list[JournalEvent], run_id: str) -> None:
-    run_events = [event for event in events if event.run_id == run_id]
-    assert run_events, f"run {run_id} published no events"
-    assert run_events[-1].type == "run.settled"
-    states = [
-        event.payload.get("status")
-        for event in run_events
-        if event.type == "run.state_changed"
-    ]
-    assert states
-    assert states[-1] == "running"
-    assert all(state in {"queued", "running"} for state in states)
+    assert [event.seq for event in harness.events] == [event.seq for event in persisted]
 
 
 def test_subagent_depth_limit_environment() -> None:
@@ -429,548 +302,362 @@ def test_subagent_depth_limit_environment() -> None:
 
 
 @pytest.mark.asyncio
-async def test_subagent_nests_to_configured_depth_and_rejects_beyond(
+async def test_spawn_agent_nests_to_configured_depth_and_rejects_beyond(
     tmp_path: Path,
 ) -> None:
-    harness = _setup(tmp_path, provider=_NestingProvider(), max_depth=2)
+    harness = _setup(tmp_path, provider=_NestingProvider(), max_depth=2, max_workers=4)
     try:
         await harness.loop.run(harness.parent_run_id, CancellationToken())
-
-        assert harness.store.run_status(harness.parent_run_id) == "completed"
-        child_thread_id = _thread_by_title(harness.store, "Subagent: parent task child")
-        grandchild_thread_id = _thread_by_title(
-            harness.store, "Subagent: parent task child child"
-        )
-        child_run_id = _run_id_for_thread(harness.store, child_thread_id)
-        grandchild_run_id = _run_id_for_thread(harness.store, grandchild_thread_id)
-        assert harness.store.run_status(child_run_id) == "completed"
-        assert harness.store.run_status(grandchild_run_id) == "completed"
-        assert harness.store.final_assistant_message(grandchild_thread_id) == (
-            "depth limit reached"
-        )
-        titles = [
-            thread.title
-            for thread in harness.store.list_thread_page(
-                cursor=None, limit=50, archived=False
-            ).threads
-        ]
-        assert "Subagent: parent task child child child" not in titles
-        grandchild_items = harness.store.read_thread_slice(thread_id=grandchild_thread_id)[
-            "items"
-        ]
-        assert any(
-            isinstance(item, dict)
-            and "subagent_depth_limit" in str(item.get("content", ""))
-            for item in grandchild_items
-        )
-        assert harness.service.depth(grandchild_run_id) == 0
-        _assert_journal_order(harness.events)
-        for run_id in (child_run_id, grandchild_run_id):
-            _assert_run_settles_last(harness.events, run_id)
+        thread_ids = await _wait_for_agent_runs_to_settle(harness.store)
+        assert len(thread_ids) == 2
+        depths = {
+            harness.store.agent_identity(thread_id).depth  # type: ignore[union-attr]
+            for thread_id in thread_ids
+        }
+        assert depths == {1, 2}
+        notice_count = harness.store._connection.execute(
+            "SELECT count(*) FROM agent_notices"
+        ).fetchone()[0]
+        assert notice_count == 2
+        _assert_publishes_every_journal_event(harness)
     finally:
         await harness.aclose()
 
 
 @pytest.mark.asyncio
-async def test_subagent_wait_false_parent_completion_does_not_kill_child(
+async def test_spawn_returns_before_child_and_completion_is_model_visible(
     tmp_path: Path,
 ) -> None:
     harness = _setup(
         tmp_path,
-        provider=_DispatchProvider(child_delay=1.0),
-        parent_content="parent dispatch task",
+        provider=_DelayDispatchProvider(child_delay=0.25),
         max_workers=2,
     )
     try:
         await harness.loop.run(harness.parent_run_id, CancellationToken())
         assert harness.store.run_status(harness.parent_run_id) == "completed"
-
-        child_thread_id = _thread_by_title(harness.store, "Subagent: child work")
-        child_run_id = _run_id_for_thread(harness.store, child_thread_id)
-        assert harness.enqueued == [child_run_id]
+        child_thread_id = _agent_thread(harness.store)
+        child_run_id = harness.store.latest_run_id_for_thread(child_thread_id)
         assert harness.store.run_status(child_run_id) in {"queued", "running"}
-        read_tool = ThreadReadTool(harness.service.read_thread)
-        read_result = await read_tool.execute(
-            ToolCall("call_read_child", "thread_read", {"threadId": child_thread_id}),
-            cancellation=CancellationToken(),
-            context=ToolExecutionContext(
-                harness.parent_run_id,
-                1,
-                "item_read_child",
-                harness.parent_thread_id,
-                None,
-            ),
-        )
-        assert read_result.ok
-        active_payload = json.loads(read_result.output)
-        assert active_payload["thread"]["activeRun"] == {
-            "id": child_run_id,
-            "status": harness.store.run_status(child_run_id),
-        }
-        assert "active Run" in active_payload["thread"]["notice"]
+        await _wait_for_status(harness.store, child_run_id, {"completed"})
 
-        assert (
-            await _wait_for_status(
-                harness.store, child_run_id, {"completed"}, deadline_seconds=5
+        page = harness.store.list_turn_page(
+            thread_id=harness.parent_thread_id,
+            branch_id=harness.parent_branch_id,
+            cursor=None,
+            limit=10,
+        )
+        assert page.turns[0].notices
+        notice = page.turns[0].notices[0]
+        assert notice.child_thread_id == child_thread_id
+        assert notice.task_name == "root/child-work"
+
+        harness.store.rebuild_projections()
+        rebuilt = harness.store._connection.execute(
+            "SELECT child_run_id, summary FROM agent_notices"
+        ).fetchall()
+        assert [(str(row["child_run_id"]), str(row["summary"])) for row in rebuilt] == [
+            (child_run_id, "child finished")
+        ]
+
+        next_turn = prepare_turn(
+            harness.store,
+            thread_id=harness.parent_thread_id,
+            branch_id=harness.parent_branch_id,
+            content="review child result",
+            provider_id="scripted",
+            model_id="scripted-v1",
+            tools=harness.loop._tool_executor.definitions if harness.loop._tool_executor else (),
+        )
+        config = harness.store.get_run_config(next_turn.run_id)
+        snapshot, records = select_context_revision(
+            harness.store._connection,
+            branch_id=harness.parent_branch_id,
+            turn_id=next_turn.turn_id,
+            run_id=next_turn.run_id,
+            config=config,
+        )
+        notice_records = [record for record in records if record.kind == "agent_notice"]
+        assert len(notice_records) == 1
+        request = ContextBuilder().build_request(
+            ModelInputPlanner().build_plan(
+                config=config,
+                items=tuple(record.to_context_item() for record in records),
+                budget_snapshot=snapshot.budget,
             )
-            == "completed"
         )
-        assert harness.store.final_assistant_message(child_thread_id) == "child finished"
-        settled_result = await read_tool.execute(
-            ToolCall("call_read_child_settled", "thread_read", {"threadId": child_thread_id}),
-            cancellation=CancellationToken(),
-            context=ToolExecutionContext(
-                harness.parent_run_id,
-                2,
-                "item_read_child_settled",
-                harness.parent_thread_id,
-                None,
-            ),
-        )
-        assert settled_result.ok
-        settled_payload = json.loads(settled_result.output)
-        assert settled_payload["thread"].get("activeRun") is None
-        _assert_journal_order(harness.events)
-        _assert_run_settles_last(harness.events, child_run_id)
-        _assert_publishes_every_journal_event(harness)
+        fragment_messages = [
+            message.content
+            for message in request.messages
+            if message.role == "user" and "<subagent_notification>" in message.content
+        ]
+        assert len(fragment_messages) == 1
+        assert "child finished" in fragment_messages[0]
+        assert "root/child-work" in fragment_messages[0]
     finally:
         await harness.aclose()
 
 
 @pytest.mark.asyncio
-async def test_subagent_parent_cancellation_propagates_to_non_blocking_child(
-    tmp_path: Path,
-) -> None:
-    harness = _setup(tmp_path, provider=_SlowProvider(), max_workers=1)
-    token = CancellationToken()
+async def test_parent_cancellation_does_not_cancel_an_accepted_child(tmp_path: Path) -> None:
+    harness = _setup(
+        tmp_path,
+        provider=_DelayDispatchProvider(child_delay=0.15),
+        max_workers=2,
+    )
+    parent_token = CancellationToken()
     try:
-        result = await harness.service.spawn(
+        payload = await harness.service.spawn(
             parent_run_id=harness.parent_run_id,
-            request_id="item_child_cancel_non_blocking",
-            prompt="slow child",
-            title=None,
-            wait=False,
-            cancellation=token,
+            request_id="item_direct_spawn",
+            message="child task",
+            task_name="direct child",
+            cancellation=parent_token,
         )
-        child_run_id = str(result["runId"])
-        assert result["status"] in {"queued", "running"}
-        assert harness.service.depth(child_run_id) == 1
-
-        token.cancel()
-        assert (
-            await _wait_for_status(
-                harness.store, child_run_id, {"cancelled"}, deadline_seconds=5
-            )
-            == "cancelled"
+        child_run_id = str(payload["runId"])
+        parent_token.cancel()
+        result = await harness.service.wait(
+            thread_id=str(payload["threadId"]),
+            timeout_ms=2_000,
+            cancellation=CancellationToken(),
         )
-        await _wait_for_depth(harness.service, child_run_id, 0)
+        assert result["status"] == "completed"
+        assert result["summary"] == "child finished"
+        assert harness.store.run_status(child_run_id) == "completed"
     finally:
         await harness.aclose()
 
 
 @pytest.mark.asyncio
-async def test_subagent_non_blocking_concurrency_limit(tmp_path: Path) -> None:
-    harness = _setup(tmp_path, provider=_SlowProvider(), max_workers=1)
-    token = CancellationToken()
+async def test_wait_agent_timeout_does_not_cancel_child(tmp_path: Path) -> None:
+    harness = _setup(
+        tmp_path,
+        provider=_DelayDispatchProvider(child_delay=0.2),
+        max_workers=2,
+    )
     try:
-        results = []
-        for index in range(SUBAGENT_MAX_ACTIVE_PER_RUN):
-            results.append(
+        payload = await harness.service.spawn(
+            parent_run_id=harness.parent_run_id,
+            request_id="item_wait_timeout",
+            message="child task",
+            task_name="wait child",
+            cancellation=CancellationToken(),
+        )
+        thread_id = str(payload["threadId"])
+        run_id = str(payload["runId"])
+        timed = await harness.service.wait(
+            thread_id=thread_id,
+            timeout_ms=10,
+            cancellation=CancellationToken(),
+        )
+        assert timed["timedOut"] is True
+        assert timed["status"] in {"queued", "running"}
+        assert harness.store.run_status(run_id) in {"queued", "running"}
+        completed = await harness.service.wait(
+            thread_id=thread_id,
+            timeout_ms=2_000,
+            cancellation=CancellationToken(),
+        )
+        assert completed["timedOut"] is False
+        assert completed["status"] == "completed"
+    finally:
+        await harness.aclose()
+
+
+@pytest.mark.asyncio
+async def test_spawn_is_idempotent_and_enforces_active_limit(tmp_path: Path) -> None:
+    harness = _setup(
+        tmp_path,
+        provider=_DelayDispatchProvider(child_delay=0.5),
+        max_workers=4,
+    )
+    try:
+        first = await harness.service.spawn(
+            parent_run_id=harness.parent_run_id,
+            request_id="item_idempotent",
+            message="child task",
+            task_name="idempotent child",
+            cancellation=CancellationToken(),
+        )
+        second = await harness.service.spawn(
+            parent_run_id=harness.parent_run_id,
+            request_id="item_idempotent",
+            message="child task",
+            task_name="idempotent child",
+            cancellation=CancellationToken(),
+        )
+        assert first["threadId"] == second["threadId"]
+        assert first["runId"] == second["runId"]
+        assert harness.enqueued.count(str(first["runId"])) == 1
+
+        spawned = [first]
+        for index in range(1, SUBAGENT_MAX_ACTIVE_PER_RUN):
+            spawned.append(
                 await harness.service.spawn(
                     parent_run_id=harness.parent_run_id,
-                    request_id=f"item_child_limit_{index}",
-                    prompt=f"slow child {index}",
-                    title=None,
-                    wait=False,
-                    cancellation=token,
+                    request_id=f"item_limit_{index}",
+                    message="child task",
+                    task_name=f"limit child {index}",
+                    cancellation=CancellationToken(),
                 )
             )
         with pytest.raises(SubagentError) as raised:
             await harness.service.spawn(
                 parent_run_id=harness.parent_run_id,
-                request_id="item_child_limit_overflow",
-                prompt="slow child overflow",
-                title=None,
-                wait=False,
-                cancellation=token,
+                request_id="item_limit_overflow",
+                message="child task",
+                task_name="limit overflow",
+                cancellation=CancellationToken(),
             )
         assert raised.value.code == "subagent_concurrency_limit"
-
-        token.cancel()
-        for result in results:
-            await _wait_for_status(
-                harness.store, str(result["runId"]), {"cancelled"}, deadline_seconds=5
-            )
+        assert len(spawned) == SUBAGENT_MAX_ACTIVE_PER_RUN
     finally:
         await harness.aclose()
 
 
 @pytest.mark.asyncio
-async def test_subagent_wait_true_inline_avoids_scheduler_deadlock(
-    tmp_path: Path,
-) -> None:
-    harness = _setup(
-        tmp_path,
-        provider=_InlineProvider(),
-        max_workers=1,
-        parent_content="inline parent task",
-    )
-    try:
-        await harness.scheduler.enqueue(harness.parent_run_id)
-        await _wait_for_status(
-            harness.store, harness.parent_run_id, {"completed"}, deadline_seconds=5
-        )
-        child_thread_id = _thread_by_title(harness.store, "Subagent: inline child task")
-        child_run_id = _run_id_for_thread(harness.store, child_thread_id)
-        assert harness.store.run_status(child_run_id) == "completed"
-        assert harness.store.final_assistant_message(child_thread_id) == "inline child done"
-        assert harness.store.final_assistant_message(harness.parent_thread_id) == (
-            "inline parent done"
-        )
-        assert harness.enqueued == []
-        _assert_journal_order(harness.events)
-        _assert_run_settles_last(harness.events, child_run_id)
-        _assert_run_settles_last(harness.events, harness.parent_run_id)
-        _assert_publishes_every_journal_event(harness)
-    finally:
-        await harness.aclose()
-
-
-@pytest.mark.asyncio
-async def test_subagent_wait_false_replays_idempotently(tmp_path: Path) -> None:
-    harness = _setup(tmp_path, provider=_SlowProvider(), max_workers=1)
-    token = CancellationToken()
-    try:
-        first = await harness.service.spawn(
-            parent_run_id=harness.parent_run_id,
-            request_id="item_child_replay_non_blocking",
-            prompt="slow replay child",
-            title=None,
-            wait=False,
-            cancellation=token,
-        )
-        second = await harness.service.spawn(
-            parent_run_id=harness.parent_run_id,
-            request_id="item_child_replay_non_blocking",
-            prompt="slow replay child",
-            title=None,
-            wait=False,
-            cancellation=token,
-        )
-        assert second["threadId"] == first["threadId"]
-        assert second["runId"] == first["runId"]
-        assert harness.enqueued == [first["runId"]]
-
-        token.cancel()
-        await _wait_for_status(
-            harness.store, str(first["runId"]), {"cancelled"}, deadline_seconds=5
-        )
-    finally:
-        await harness.aclose()
-
-
-@pytest.mark.asyncio
-async def test_subagent_spawns_a_child_thread_and_returns_the_final_message(
-    tmp_path: Path,
-) -> None:
-    harness = _setup(tmp_path)
-    try:
-        result = await harness.service.spawn(
-            parent_run_id=harness.parent_run_id,
-            request_id="item_child_one",
-            prompt="child task",
-            title=None,
-            cancellation=CancellationToken(),
-        )
-        assert result["status"] == "completed"
-        assert result["summary"] == "Scripted response to: child task"
-        assert result["threadId"] != harness.parent_thread_id
-        child = harness.store.get_thread(str(result["threadId"])).thread
-        assert child.title == "Subagent: child task"
-        identity = harness.store.agent_identity(child.id)
-        assert identity is not None
-        assert identity.parent_thread_id == harness.parent_thread_id
-        assert identity.depth == 1
-        assert identity.path.startswith("root/")
-        assert harness.store.run_status(str(result["runId"])) == "completed"
-        _assert_run_settles_last(harness.events, str(result["runId"]))
-        _assert_publishes_every_journal_event(harness)
-    finally:
-        await harness.aclose()
-
-
-@pytest.mark.asyncio
-async def test_subagent_waits_for_slow_child_work_without_a_wall_clock_cutoff(
-    tmp_path: Path,
-) -> None:
-    harness = _setup(tmp_path, provider=_SlowProvider(delay=0.2))
-    try:
-        result = await harness.service.spawn(
-            parent_run_id=harness.parent_run_id,
-            request_id="item_child_slow",
-            prompt="slow child",
-            title=None,
-            cancellation=CancellationToken(),
-        )
-        assert result["status"] == "completed"
-        assert result["summary"] == "slow child finished"
-    finally:
-        await harness.aclose()
-
-
-@pytest.mark.asyncio
-async def test_subagent_parent_cancellation_cancels_the_inline_child(
-    tmp_path: Path,
-) -> None:
-    harness = _setup(tmp_path, provider=_SlowProvider())
-    token = CancellationToken()
-    try:
-        task = asyncio.create_task(
-            harness.service.spawn(
-                parent_run_id=harness.parent_run_id,
-                request_id="item_child_cancel_inline",
-                prompt="cancel child",
-                title=None,
-                cancellation=token,
-            )
-        )
-        await asyncio.sleep(0.05)
-        token.cancel()
-        result = await asyncio.wait_for(task, timeout=10)
-        assert result["status"] == "cancelled"
-    finally:
-        await harness.aclose()
-
-
-@pytest.mark.asyncio
-async def test_subagent_returns_the_full_final_message_without_truncation(
-    tmp_path: Path,
-) -> None:
-    harness = _setup(tmp_path, provider=_LongAnswerProvider())
-    try:
-        result = await harness.service.spawn(
-            parent_run_id=harness.parent_run_id,
-            request_id="item_child_long",
-            prompt="long child",
-            title=None,
-            cancellation=CancellationToken(),
-        )
-        assert result["status"] == "completed"
-        assert result["summary"] == _LONG_ANSWER
-    finally:
-        await harness.aclose()
-
-
-@pytest.mark.asyncio
-async def test_subagent_tool_validates_arguments_and_projects_results() -> None:
+async def test_agent_tools_validate_arguments_and_return_receipts() -> None:
     backend = _RecordingBackend(
         {
             "threadId": "thread_child",
             "runId": "run_child",
+            "taskName": "root/child",
+            "nickname": "Child",
+            "status": "queued",
+            "summary": "",
+        },
+        {
+            "threadId": "thread_child",
+            "runId": "run_child",
+            "taskName": "root/child",
+            "nickname": "Child",
             "status": "completed",
             "summary": "done",
-        }
+            "timedOut": False,
+        },
     )
-    tool = SubagentTool(backend)
     context = ToolExecutionContext("run_parent", 1, "item_child", "thread_parent", None)
-    missing = await tool.execute(
-        ToolCall("call_missing", "subagent", {}),
+    spawn = SpawnAgentTool(backend)
+    missing = await spawn.execute(
+        ToolCall("call_missing", "spawn_agent", {"message": "x"}),
         cancellation=CancellationToken(),
         context=context,
     )
     assert not missing.ok
     assert missing.details["errorCode"] == "invalid_arguments"
-    unknown = await tool.execute(
-        ToolCall("call_unknown", "subagent", {"prompt": "x", "extra": True}),
+    legacy = await spawn.execute(
+        ToolCall("call_legacy", "spawn_agent", {"prompt": "x", "title": "Child"}),
         cancellation=CancellationToken(),
         context=context,
     )
-    assert not unknown.ok
-    assert unknown.details["errorCode"] == "invalid_arguments"
-    invalid_wait = await tool.execute(
-        ToolCall("call_bad_wait", "subagent", {"prompt": "x", "wait": "yes"}),
-        cancellation=CancellationToken(),
-        context=context,
-    )
-    assert not invalid_wait.ok
-    assert invalid_wait.details["errorCode"] == "invalid_arguments"
-    accepted = await tool.execute(
-        ToolCall("call_ok", "subagent", {"prompt": "do it", "title": "Child"}),
+    assert not legacy.ok
+    accepted = await spawn.execute(
+        ToolCall(
+            "call_spawn",
+            "spawn_agent",
+            {"message": "do it", "task_name": "Child"},
+        ),
         cancellation=CancellationToken(),
         context=context,
     )
     assert accepted.ok
-    assert accepted.output == "done"
     assert accepted.details["threadId"] == "thread_child"
-    assert backend.calls and backend.calls[-1]["request_id"] == "item_child"
-    assert backend.calls[-1]["wait"] is True
+    assert backend.spawn_calls[-1]["message"] == "do it"
+    assert backend.spawn_calls[-1]["task_name"] == "Child"
 
-    dispatch_backend = _RecordingBackend(
-        {
-            "threadId": "thread_dispatched",
-            "runId": "run_dispatched",
-            "status": "queued",
-            "summary": "",
-        }
-    )
-    dispatched = await SubagentTool(dispatch_backend).execute(
-        ToolCall("call_dispatch", "subagent", {"prompt": "later", "wait": False}),
+    wait = WaitAgentTool(backend)
+    waited = await wait.execute(
+        ToolCall("call_wait", "wait_agent", {"threadId": "thread_child"}),
         cancellation=CancellationToken(),
         context=context,
     )
-    assert dispatched.ok
-    assert dispatched.details["status"] == "queued"
-    assert "dispatched" in dispatched.output
-    assert "thread_dispatched" in dispatched.output
-    assert dispatch_backend.calls[-1]["wait"] is False
-
-    denied = await SubagentTool(_FailingBackend()).execute(
-        ToolCall("call_depth", "subagent", {"prompt": "nested"}),
-        cancellation=CancellationToken(),
-        context=context,
-    )
-    assert not denied.ok
-    assert denied.details["errorCode"] == "subagent_depth_limit"
+    assert waited.ok
+    assert waited.output == "done"
+    assert backend.wait_calls[-1]["timeout_ms"] == 30_000
+    assert waited.details["status"] == "completed"
 
 
 @pytest.mark.asyncio
-async def test_subagent_tool_returns_the_full_summary_without_truncation() -> None:
-    long_summary = "R" * 5_000
-    tool = SubagentTool(
-        _RecordingBackend(
-            {
-                "threadId": "thread_child",
-                "runId": "run_child",
-                "status": "completed",
-                "summary": long_summary,
-            }
-        )
+async def test_agent_notice_content_escapes_wrapper_markers(tmp_path: Path) -> None:
+    harness = _setup(
+        tmp_path,
+        provider=_DelayDispatchProvider(child_delay=0),
+        max_workers=2,
     )
-    context = ToolExecutionContext("run_parent", 1, "item_child", "thread_parent", None)
-    result = await tool.execute(
-        ToolCall("call_long", "subagent", {"prompt": "long"}),
-        cancellation=CancellationToken(),
-        context=context,
-    )
-    assert result.ok
-    assert result.output == long_summary
-    assert result.details == {
-        "threadId": "thread_child",
-        "runId": "run_child",
-        "status": "completed",
-    }
-
-class _MutatingProbeTool:
-    """A mutating Tool the child Run calls while the parent holds its gate."""
-
-    def __init__(self) -> None:
-        self.calls = 0
-
-    @property
-    def definition(self) -> ToolDefinition:
-        return ToolDefinition(
-            name="probe_write",
-            description="probe",
-            input_schema={
-                "type": "object",
-                "properties": {},
-                "additionalProperties": False,
-            },
-            mutating=True,
-        )
-
-    async def execute(
-        self,
-        call: ToolCall,
-        *,
-        cancellation: CancellationToken,
-        context: ToolExecutionContext,
-    ) -> ToolResult:
-        self.calls += 1
-        return ToolResult(
-            tool_call_id=call.id,
-            tool_name=call.name,
-            ok=True,
-            output="probe ok",
-            details={"durationMs": 0, "truncated": False},
-        )
-
-
-class _NestedProvider:
-    """Parent delegates, the child mutates, then both answer."""
-
-    id = "scripted"
-    model_id = "scripted-v1"
-
-    async def stream(
-        self,
-        request: ProviderRequest,
-        *,
-        cancellation: CancellationToken,
-    ) -> AsyncIterator[ProviderEvent]:
-        cancellation.raise_if_cancelled()
-        users = [message.content for message in request.messages if message.role == "user"]
-        has_results = any(message.role == "tool" for message in request.messages)
-        last_user = users[-1] if users else ""
-        if last_user == "parent task" and not has_results:
-            yield ToolCallCompleted(
-                ToolCall(
-                    id="call_parent",
-                    name="subagent",
-                    arguments={"prompt": "child task"},
-                )
-            )
-            yield ResponseCompleted()
-            return
-        if last_user == "child task" and not has_results:
-            yield ToolCallCompleted(
-                ToolCall(id="call_child", name="probe_write", arguments={})
-            )
-            yield ResponseCompleted()
-            return
-        yield TextDelta("done")
-        yield ResponseCompleted()
-
-
-@pytest.mark.asyncio
-async def test_inline_subagent_child_can_use_mutating_tools(tmp_path: Path) -> None:
-    """A nested Run must not deadlock behind its caller's tool gate."""
-
-    store = SqliteRuntimeStore(tmp_path / "state.db")
-    events: list[JournalEvent] = []
-
-    async def publish(event: JournalEvent) -> None:
-        events.append(event)
-
-    probe = _MutatingProbeTool()
-    loop_holder: dict[str, AgentLoop] = {}
-
-    async def run_child(run_id: str, cancellation: CancellationToken) -> None:
-        await loop_holder["loop"].run(run_id, cancellation)
-
-    service = SubagentService(store=store, run_child=run_child, publish=publish)
-    executor = ToolExecutor(
-        ToolRegistry([probe, SubagentTool(service), ThreadReadTool(store.read_thread_slice)]),
-        FullAccessPolicy(),
-    )
-    provider = _NestedProvider()
-    loop = AgentLoop(store, {provider.id: provider}, publish, executor)
-    loop_holder["loop"] = loop
     try:
-        thread, _created = store.create_thread("Parent")
-        prepared = prepare_turn(
+        await harness.service.spawn(
+            parent_run_id=harness.parent_run_id,
+            request_id="item_direct",
+            message="child task",
+            task_name="direct child",
+            cancellation=CancellationToken(),
+        )
+        child_thread_id = _agent_thread(harness.store)
+        child_run_id = harness.store.latest_run_id_for_thread(child_thread_id)
+        await _wait_for_status(harness.store, child_run_id, {"completed"})
+        row = harness.store._connection.execute(
+            "SELECT content FROM agent_notices"
+        ).fetchone()
+        assert row is not None
+        assert row["content"].count("</subagent_notification>") == 1
+        assert "\\u003c/subagent_notification\\u003e" not in row["content"]
+    finally:
+        await harness.aclose()
+
+
+def test_tool_registry_contains_spawn_and_wait_once(tmp_path: Path) -> None:
+    store = SqliteRuntimeStore(tmp_path / "state.db")
+    try:
+        async def publish(event: JournalEvent) -> None:
+            del event
+
+        service = SubagentService(store=store, publish=publish)
+        registry = ToolRegistry([SpawnAgentTool(service), WaitAgentTool(service)])
+        assert tuple(definition.name for definition in registry.definitions) == (
+            "spawn_agent",
+            "wait_agent",
+        )
+        assert registry.definitions[0].mutating is True
+        assert registry.definitions[1].mutating is False
+    finally:
+        store.close()
+
+
+@pytest.mark.asyncio
+async def test_spawn_tool_reports_child_unavailable_without_scheduler(tmp_path: Path) -> None:
+    store = SqliteRuntimeStore(tmp_path / "state.db")
+    try:
+        async def publish(event: JournalEvent) -> None:
+            del event
+
+        service = SubagentService(store=store, publish=publish)
+        thread, _event = store.create_thread("Parent")
+        turn = prepare_turn(
             store,
             thread_id=thread.id,
             branch_id=thread.default_branch_id,
             content="parent task",
-            provider_id=provider.id,
-            model_id=provider.model_id,
-            tools=executor.definitions,
+            provider_id="scripted",
+            model_id="scripted-v1",
+            tools=(),
         )
-
-        await asyncio.wait_for(loop.run(prepared.run_id, CancellationToken()), timeout=15)
-
-        assert store.run_status(prepared.run_id) == "completed"
-        assert probe.calls == 1
+        tool = SpawnAgentTool(service)
+        result = await tool.execute(
+            ToolCall(
+                "call_spawn",
+                "spawn_agent",
+                {"message": "child", "task_name": "child"},
+            ),
+            cancellation=CancellationToken(),
+            context=ToolExecutionContext(
+                turn.run_id,
+                1,
+                "item_spawn",
+                thread.id,
+                None,
+            ),
+        )
+        assert not result.ok
+        assert result.details["errorCode"] == "subagent_unavailable"
     finally:
         store.close()

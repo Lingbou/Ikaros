@@ -21,6 +21,7 @@ _PROJECTION_TABLES = (
     ("branches", "id"),
     ("turns", "id"),
     ("runs", "id"),
+    ("agent_notices", "notice_id"),
     ("run_configs", "run_id"),
     ("context_revisions", "run_id, revision"),
     ("process_sessions", "process_id"),

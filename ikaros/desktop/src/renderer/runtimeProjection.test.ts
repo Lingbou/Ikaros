@@ -1598,15 +1598,15 @@ describe("Runtime Turn model selection", () => {
       event(2, "item.completed", "turn-session", "run-session", "call-subagent", {
         item: sessionItem("call-subagent", "tool_call", {
           callId: "provider-call-subagent",
-          toolName: "subagent",
-          arguments: { title: "Survey", prompt: "Look around" },
+          toolName: "spawn_agent",
+          arguments: { task_name: "Survey", message: "Look around" },
         }),
       }),
       event(3, "item.completed", "turn-session", "run-session", "result-subagent", {
         item: sessionItem("result-subagent", "tool_result", {
           callId: "provider-result-subagent",
           toolCallItemId: "call-subagent",
-          toolName: "subagent",
+          toolName: "spawn_agent",
           result: {
             threadId: "thread-child",
             runId: "run-child",
@@ -1629,7 +1629,7 @@ describe("Runtime Turn model selection", () => {
     expect(events).toHaveLength(3);
     expect(events?.[1]).toMatchObject({
       type: "tool_result",
-      toolName: "subagent",
+      toolName: "spawn_agent",
       details: { threadId: "thread-child", runId: "run-child", childStatus: "running" },
     });
     expect(events?.[2]).toMatchObject({
@@ -1638,5 +1638,48 @@ describe("Runtime Turn model selection", () => {
       details: { threadId: "thread-child" },
     });
     expect(events?.[2]).not.toHaveProperty("details.childStatus");
+  });
+});
+
+describe("Agent completion notices", () => {
+  it("attaches agent.notice to the parent Turn without creating a new Turn", () => {
+    const initial = projectRuntimeThreads([summary]);
+    const projected = replayRuntimeEvents(initial, [
+      event(2, "item.completed", "turn-parent", "run-parent", "item-user", {
+        item: messageItem("item-user", "turn-parent", "run-parent", "user", "delegate", "completed"),
+      }),
+      {
+        seq: 3,
+        schemaVersion: RUNTIME_JOURNAL_EVENT_SCHEMA_VERSION,
+        type: "agent.notice",
+        threadId: summary.id,
+        branchId: summary.defaultBranchId,
+        turnId: "turn-parent",
+        runId: null,
+        itemId: null,
+        timestamp: "2026-08-11T12:00:03.000Z",
+        payload: {
+          childThreadId: "thread-child",
+          childRunId: "run-child",
+          childTitle: "Child task",
+          taskName: "root/child-task",
+          status: "completed",
+          summary: "Finished",
+          content: "",
+        },
+      },
+    ]);
+
+    const turns = projected[0]?.branches[0]?.turns ?? [];
+    expect(turns).toHaveLength(1);
+    expect(turns[0]?.events).toContainEqual(
+      expect.objectContaining({
+        id: "notice_3",
+        type: "agent_notice",
+        childThreadId: "thread-child",
+        status: "completed",
+        summary: "Finished",
+      }),
+    );
   });
 });

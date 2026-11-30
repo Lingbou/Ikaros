@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from datetime import date
 from typing import Any, cast
 
+from ..agent_notice import AgentNotice
 from ..attachments import AttachmentRef, message_attachment_refs
 from ..domain import (
     JOURNAL_EVENT_SCHEMA_VERSION,
@@ -36,6 +37,7 @@ from ..security import (
     json_contains_protected_value,
     json_values_contain_protected_value,
 )
+from .agent_notices import insert_agent_notice
 from .context_history import (
     load_context_for_revision,
     load_current_run_context,
@@ -117,6 +119,19 @@ def contains_protected_projection_values(
                 return True
         elif contains_protected_value(content, values) or json_contains_protected_value(
             data, values
+        ):
+            return True
+    for row in connection.execute(
+        "SELECT child_title, task_name, summary, content FROM agent_notices"
+    ).fetchall():
+        if json_contains_protected_value(
+            (
+                row["child_title"],
+                row["task_name"],
+                row["summary"],
+                row["content"],
+            ),
+            values,
         ):
             return True
     for row in connection.execute("SELECT config_json FROM run_configs"):
@@ -425,6 +440,33 @@ def apply_event(
     payload = event.payload
     if event.schema_version != JOURNAL_EVENT_SCHEMA_VERSION:
         raise RuntimeError("journal event schema version is unsupported")
+    if event_type == "agent.notice":
+        try:
+            notice = AgentNotice.from_event(event)
+        except ValueError as error:
+            raise RuntimeError("Agent notice event is invalid") from error
+        parent = connection.execute(
+            "SELECT t.thread_id, t.branch_id FROM turns t WHERE t.id = ?",
+            (notice.after_turn_id,),
+        ).fetchone()
+        child_run = connection.execute(
+            """
+            SELECT t.thread_id
+            FROM runs r JOIN turns t ON t.id = r.turn_id
+            WHERE r.id = ?
+            """,
+            (notice.child_run_id,),
+        ).fetchone()
+        if (
+            parent is None
+            or str(parent["thread_id"]) != notice.parent_thread_id
+            or str(parent["branch_id"]) != event.branch_id
+            or child_run is None
+            or str(child_run["thread_id"]) != notice.child_thread_id
+        ):
+            raise RuntimeError("Agent notice scope is invalid")
+        insert_agent_notice(connection, notice)
+        return
     if event_type == "run.steered":
         _require_keys(
             payload, {"content", "clientRequestId", "status", "item", "turnId", "runId", "itemId"}

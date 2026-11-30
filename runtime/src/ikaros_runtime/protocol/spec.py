@@ -4,12 +4,12 @@ from typing import Final
 
 from ..errors import MEMORY_OPERATION_REASON_CODES
 
-PROTOCOL_VERSION: Final = 12
+PROTOCOL_VERSION: Final = 13
 JSONRPC_VERSION: Final = "2.0"
 SERVER_NAME: Final = "ikaros-runtime"
 INITIALIZE_METHOD: Final = "initialize"
 EVENT_NOTIFICATION_METHOD: Final = "event"
-JOURNAL_EVENT_SCHEMA_VERSION: Final = 11
+JOURNAL_EVENT_SCHEMA_VERSION: Final = 12
 MEMORY_OPERATION_ERROR_CODE: Final = -32020
 MEMORY_OPERATION_ERROR_MESSAGE: Final = "memory operation failed"
 ATTACHMENT_KINDS: Final = ("image", "text")
@@ -67,6 +67,7 @@ JOURNAL_EVENT_TYPES: Final = (
     "thread.renamed",
     "thread.archived",
     "thread.unarchived",
+    "agent.notice",
     "run.state_changed",
     "item.started",
     "item.delta",
@@ -104,7 +105,8 @@ PROVIDER_TOOL_IDS: Final = (
     "grep",
     "list",
     "memory",
-    "subagent",
+    "spawn_agent",
+    "wait_agent",
 )
 def protocol_manifest() -> dict[str, object]:
     from ..history_status import HISTORY_STATUS_PREAMBLE

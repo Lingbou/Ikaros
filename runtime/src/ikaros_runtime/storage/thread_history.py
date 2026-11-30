@@ -4,8 +4,10 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Any
 
+from ..agent_notice import AgentNotice
 from ..domain import JsonObject, ThreadSummary
 from ..json_codec import loads as json_loads
+from .agent_notices import agent_notices_for_turns
 from .cursor import decode_cursor, encode_cursor
 from .journal import latest_sequence
 from .projections import workspace_from_json
@@ -114,6 +116,7 @@ class TurnHistoryRecord:
     created_at: str
     updated_at: str
     runs: tuple[RunHistoryRecord, ...]
+    notices: tuple[AgentNotice, ...] = ()
 
     def to_wire(self) -> JsonObject:
         return {
@@ -125,6 +128,7 @@ class TurnHistoryRecord:
             "createdAt": self.created_at,
             "updatedAt": self.updated_at,
             "runs": [run.to_wire() for run in self.runs],
+            "notices": [notice.to_wire() for notice in self.notices],
         }
 
 
@@ -212,6 +216,7 @@ def list_turn_history_page(
         run_ids = tuple(str(row["id"]) for row in run_rows)
         items_by_run = _items_for_runs(connection, run_ids)
         runs_by_turn = _runs_by_turn(run_rows, items_by_run=items_by_run)
+        notices_by_turn = agent_notices_for_turns(connection, turn_ids)
         connection.commit()
     except BaseException:
         connection.rollback()
@@ -222,6 +227,7 @@ def list_turn_history_page(
         _turn_from_row(
             row,
             runs=runs_by_turn.get(str(row["id"]), ()),
+            notices=notices_by_turn.get(str(row["id"]), ()),
         )
         for row in reversed(returned_rows)
     )
@@ -420,6 +426,7 @@ def _turn_from_row(
     row: sqlite3.Row,
     *,
     runs: tuple[RunHistoryRecord, ...],
+    notices: tuple[AgentNotice, ...] = (),
 ) -> TurnHistoryRecord:
     return TurnHistoryRecord(
         id=str(row["id"]),
@@ -430,6 +437,7 @@ def _turn_from_row(
         created_at=str(row["created_at"]),
         updated_at=str(row["updated_at"]),
         runs=runs,
+        notices=notices,
     )
 
 

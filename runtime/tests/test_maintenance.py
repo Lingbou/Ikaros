@@ -452,7 +452,15 @@ def _journal_rows(connection: sqlite3.Connection) -> list[tuple[object, ...]]:
 def _projection_rows(connection: sqlite3.Connection) -> dict[str, list[tuple[object, ...]]]:
     return {
         table: [tuple(row) for row in connection.execute(f"SELECT * FROM {table} ORDER BY 1")]
-        for table in ("threads", "branches", "turns", "runs", "model_usages", "items")
+        for table in (
+            "threads",
+            "branches",
+            "turns",
+            "runs",
+            "agent_notices",
+            "model_usages",
+            "items",
+        )
     }
 
 

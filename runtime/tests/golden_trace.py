@@ -17,6 +17,7 @@ import ikaros_runtime.memory.store as memory_store_module
 import ikaros_runtime.storage.store as store_module
 from ikaros_runtime import __version__
 from ikaros_runtime.agent.loop import AgentLoop
+from ikaros_runtime.agent_identity import AgentIdentity
 from ikaros_runtime.cancellation import CancellationToken
 from ikaros_runtime.domain import JournalEvent, ModelUsage
 from ikaros_runtime.file_changes import FileChangeCapture, FileRevisionCapture, build_file_change
@@ -625,6 +626,48 @@ async def build_production_messages(database_path: Path) -> list[GoldenMessage]:
                 request_id=None,
             )
             store.terminalize_run(compact_turn.run_id, "completed")
+
+            child_frame = RunConfigTemplate.create(
+                provider=snapshot,
+                execution_policy="full_access",
+                skills=(),
+                tools=(),
+                identity_core=identity_core,
+            )
+            child_thread, _child_created = store.create_thread(
+                "Golden child",
+                origin="agent",
+                agent=AgentIdentity(
+                    parent_thread_id=thread.id,
+                    path="root/golden-child",
+                    depth=1,
+                    role="worker",
+                    nickname="Golden child",
+                ),
+            )
+            child_turn = store.prepare_turn(
+                thread_id=child_thread.id,
+                branch_id=child_thread.default_branch_id,
+                content="Complete the golden child task",
+                run_config_template=child_frame,
+            )
+            store.mark_run_running(child_turn.run_id)
+            store.prepare_model_step(child_turn.run_id, step_ordinal=1)
+            child_assistant_id, _ = store.create_assistant_item(child_turn.run_id)
+            store.append_text_delta(child_assistant_id, "Golden child completed")
+            store.complete_provider_step(
+                child_turn.run_id,
+                step_ordinal=1,
+                assistant_item_id=child_assistant_id,
+                tool_calls=(),
+                reasoning_content=None,
+                usage=None,
+                response_model_id=None,
+                request_id=None,
+            )
+            store.terminalize_run(child_turn.run_id, "completed")
+            if store.record_agent_notice(child_turn.run_id, "completed") is None:
+                raise AssertionError("Golden Agent notice was not recorded")
 
             file_events, _ = store.replay_events(latest_seq, 1000)
             file_messages = []

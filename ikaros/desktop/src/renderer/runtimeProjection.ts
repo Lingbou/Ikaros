@@ -1,5 +1,6 @@
 import {
   RUNTIME_JOURNAL_EVENT_SCHEMA_VERSION,
+  type RuntimeAgentNotice,
   type RuntimeJournalEvent,
   type RuntimeThreadSummary,
   type RuntimeTurnHistory,
@@ -86,6 +87,29 @@ function materializedItemEventType(status: string): "item.started" | "item.compl
     : "item.completed";
 }
 
+function agentNoticeEvent(notice: RuntimeAgentNotice, branchId: string): RuntimeJournalEvent {
+  return {
+    seq: notice.seq,
+    schemaVersion: RUNTIME_JOURNAL_EVENT_SCHEMA_VERSION,
+    type: "agent.notice",
+    threadId: notice.threadId,
+    branchId,
+    turnId: notice.turnId,
+    runId: null,
+    itemId: null,
+    timestamp: notice.createdAt,
+    payload: {
+      childThreadId: notice.childThreadId,
+      childRunId: notice.childRunId,
+      childTitle: notice.childTitle,
+      taskName: notice.taskName,
+      status: notice.status,
+      summary: notice.summary,
+      content: "",
+    },
+  };
+}
+
 export function projectRuntimeThreadHistory(
   summary: RuntimeThreadSummary,
   turns: readonly RuntimeTurnHistory[],
@@ -131,10 +155,18 @@ export function projectRuntimeThreadHistory(
         },
       });
     }
+    for (const notice of turn.notices ?? []) {
+      [projected] = applyRuntimeEvent([projected], agentNoticeEvent(notice, turn.branchId));
+    }
   }
   const updatedAt = turns.reduce(
-    (latest, turn) =>
-      turn.updatedAt.localeCompare(latest) > 0 ? turn.updatedAt : latest,
+    (latest, turn) => {
+      let current = turn.updatedAt.localeCompare(latest) > 0 ? turn.updatedAt : latest;
+      for (const notice of turn.notices ?? []) {
+        if (notice.createdAt.localeCompare(current) > 0) current = notice.createdAt;
+      }
+      return current;
+    },
     summary.updatedAt,
   );
   return { ...projected, updatedAt };
@@ -319,7 +351,8 @@ const SEARCH_TOOL_RESULTS: Record<
 };
 
 const MEMORY_TOOL_NAME = "memory";
-const SUBAGENT_TOOL_NAME = "subagent";
+const SPAWN_AGENT_TOOL_NAME = "spawn_agent";
+const WAIT_AGENT_TOOL_NAME = "wait_agent";
 
 type MemoryAction = "save" | "search";
 
@@ -405,7 +438,8 @@ function projectThreadResultDetails(
 }
 
 const SESSION_TOOL_NAMES = new Set([
-  "subagent",
+  SPAWN_AGENT_TOOL_NAME,
+  WAIT_AGENT_TOOL_NAME,
   "thread_create",
   "thread_send",
   "thread_archive",
@@ -627,7 +661,29 @@ export function applyRuntimeEvent(threads: Thread[], event: RuntimeJournalEvent)
   }
 
   let next = thread;
-  if (event.type === "item.started" || event.type === "item.completed") {
+  if (event.type === "agent.notice") {
+    const payload = event.payload;
+    const status = payload.status;
+    if (
+      typeof payload.childThreadId === "string" &&
+      typeof payload.childTitle === "string" &&
+      typeof payload.taskName === "string" &&
+      typeof payload.summary === "string" &&
+      (status === "completed" || status === "failed" || status === "cancelled")
+    ) {
+      next = upsertAgentEvent(thread, event, {
+        id: `notice_${event.seq}`,
+        turnId: event.turnId,
+        type: "agent_notice",
+        childThreadId: payload.childThreadId,
+        childTitle: payload.childTitle,
+        taskName: payload.taskName,
+        status,
+        summary: payload.summary,
+        createdAt: event.timestamp,
+      });
+    }
+  } else if (event.type === "item.started" || event.type === "item.completed") {
     const item = event.payload.item;
     if (isRecord(item) && item.kind === "message" && typeof item.role === "string") {
       if (
@@ -676,8 +732,10 @@ export function applyRuntimeEvent(threads: Thread[], event: RuntimeJournalEvent)
                 ? appEventText(THREAD_TOOL_LABELS[toolName])
                 : toolName === MEMORY_TOOL_NAME
                   ? appEventText("tool.memory")
-                  : toolName === SUBAGENT_TOOL_NAME
-                    ? appEventText("tool.subagent")
+                  : toolName === SPAWN_AGENT_TOOL_NAME
+                    ? appEventText("tool.spawnAgent")
+                    : toolName === WAIT_AGENT_TOOL_NAME
+                      ? appEventText("tool.waitAgent")
                     : externalEventText(toolName),
         status: toolStatus(item.status),
         arguments: projectToolArguments(toolName, item.data.arguments),
@@ -741,8 +799,20 @@ export function applyRuntimeEvent(threads: Thread[], event: RuntimeJournalEvent)
               ? appEventText(SEARCH_TOOL_RESULTS[toolName][resultStatus])
               : threadTool
                 ? appEventText(THREAD_TOOL_RESULTS[toolName][resultStatus])
-                : toolName === SUBAGENT_TOOL_NAME
-                  ? appEventText("result.subagentCompleted")
+                : toolName === SPAWN_AGENT_TOOL_NAME
+                  ? appEventText(
+                      resultStatus === "success"
+                        ? "result.agentStarted"
+                        : "result.agentSpawnFailed",
+                    )
+                  : toolName === WAIT_AGENT_TOOL_NAME
+                    ? appEventText(
+                        resultStatus === "success"
+                          ? "result.agentWaitCompleted"
+                          : resultStatus === "interrupted"
+                            ? "result.agentWaitInterrupted"
+                            : "result.agentWaitFailed",
+                      )
                   : memoryAction === undefined
                     ? externalEventText(toolName)
                     : appEventText(MEMORY_TOOL_RESULTS[memoryAction][resultStatus]),

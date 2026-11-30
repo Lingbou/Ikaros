@@ -1,5 +1,5 @@
 {
-  "protocolVersion": 12,
+  "protocolVersion": 13,
   "jsonrpcVersion": "2.0",
   "serverName": "ikaros-runtime",
   "initializeMethod": "initialize",
@@ -45,12 +45,13 @@
     "event"
   ],
   "journal": {
-    "schemaVersion": 11,
+    "schemaVersion": 12,
     "eventTypes": [
       "thread.created",
       "thread.renamed",
       "thread.archived",
       "thread.unarchived",
+      "agent.notice",
       "run.state_changed",
       "item.started",
       "item.delta",
@@ -98,7 +99,8 @@
     "grep",
     "list",
     "memory",
-    "subagent"
+    "spawn_agent",
+    "wait_agent"
   ],
   "attachments": {
     "kinds": [

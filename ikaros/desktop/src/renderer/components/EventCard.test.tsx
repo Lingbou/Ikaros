@@ -3,6 +3,7 @@ import * as Tooltip from "@radix-ui/react-tooltip";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
+  AgentNoticeEvent,
   MessageEvent,
   StatusEvent,
   ToolCallEvent,
@@ -478,18 +479,18 @@ describe("managed process results", () => {
 
 
 describe("session tool affordances", () => {
-  it("opens the child conversation from a subagent call", () => {
+  it("opens the child conversation from a spawn_agent call", () => {
     const openThreadPanel = vi.fn();
     useAppStore.setState({ openThreadPanel });
     const toolCall: ToolCallEvent = {
-      id: "subagent-call",
-      turnId: "subagent-turn",
+      id: "spawn-agent-call",
+      turnId: "spawn-agent-turn",
       createdAt: "2026-08-12T00:00:00.000Z",
       type: "tool_call",
-      toolName: "subagent",
-      label: appEventText("tool.subagent"),
+      toolName: "spawn_agent",
+      label: appEventText("tool.spawnAgent"),
       status: "success",
-      arguments: { prompt: "do the thing" },
+      arguments: { message: "do the thing", task_name: "Child" },
     };
 
     render(
@@ -498,6 +499,32 @@ describe("session tool affordances", () => {
       </Tooltip.Provider>,
     );
 
+    fireEvent.click(screen.getByRole("button", { name: "Open conversation" }));
+    expect(openThreadPanel).toHaveBeenCalledWith("thread_child");
+  });
+
+  it("opens the child conversation from a completion notice", () => {
+    const openThreadPanel = vi.fn();
+    useAppStore.setState({ openThreadPanel });
+    const notice: AgentNoticeEvent = {
+      id: "notice_1",
+      turnId: "turn-parent",
+      createdAt: "2026-08-12T00:00:00.000Z",
+      type: "agent_notice",
+      childThreadId: "thread_child",
+      childTitle: "Child task",
+      taskName: "root/child-task",
+      status: "completed",
+      summary: "Finished the task",
+    };
+
+    render(
+      <Tooltip.Provider>
+        <EventCard event={notice} />
+      </Tooltip.Provider>,
+    );
+
+    expect(screen.getByText("Subagent finished: Child task")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Open conversation" }));
     expect(openThreadPanel).toHaveBeenCalledWith("thread_child");
   });
