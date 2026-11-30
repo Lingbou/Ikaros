@@ -162,14 +162,13 @@ def _thread_with_turns(
     contents: Sequence[str],
     *,
     workspace: WorkspaceSummary | None = None,
-) -> tuple[str, str, list[tuple[str, str, str]]]:
+) -> tuple[str, list[tuple[str, str, str]]]:
     thread, _event = store.create_thread("Memory refinement", workspace=workspace)
     created: list[tuple[str, str, str]] = []
     for content in contents:
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content=content,
             provider_id=_PROVIDER_ID,
             model_id=_MODEL_ID,
@@ -177,7 +176,7 @@ def _thread_with_turns(
         item_id = prepared.initial_events[0].item_id
         assert item_id is not None
         created.append((prepared.turn_id, prepared.run_id, item_id))
-    return thread.id, thread.default_branch_id, created
+    return thread.id, created
 
 
 def _active_memories(memory_store: SqliteMemoryStore) -> list[str]:
@@ -253,7 +252,7 @@ async def test_completed_run_refines_memory_and_advances_cursor(tmp_path: Path) 
             kind="project",
             root_uri=None,
         )
-        thread, branch_id, turns = _thread_with_turns(
+        thread, turns = _thread_with_turns(
             store,
             ["We keep durable state in SQLite."],
             workspace=workspace,
@@ -330,7 +329,7 @@ async def test_refinement_ignores_disabled_and_unsettled_runs(tmp_path: Path) ->
     store = SqliteRuntimeStore(tmp_path / "state.db")
     memory_store = SqliteMemoryStore(tmp_path / "memory.db")
     try:
-        _thread_id, _branch_id, turns = _thread_with_turns(store, ["A preference."])
+        _thread_id, turns = _thread_with_turns(store, ["A preference."])
         _turn_id, run_id, _item_id = turns[0]
         config = store.get_run_config(run_id)
         provider = _ExtractionProvider()
@@ -364,7 +363,7 @@ async def test_refinement_runs_for_every_completed_run(tmp_path: Path) -> None:
     store = SqliteRuntimeStore(tmp_path / "state.db")
     memory_store = SqliteMemoryStore(tmp_path / "memory.db")
     try:
-        thread, branch_id, turns = _thread_with_turns(store, ["First preference."])
+        thread, turns = _thread_with_turns(store, ["First preference."])
         _turn_id, run_id, first_item = turns[0]
         provider = _ExtractionProvider([_response(_candidate(first_item))])
         service = _service(
@@ -390,7 +389,6 @@ async def test_refinement_runs_for_every_completed_run(tmp_path: Path) -> None:
         prepared = prepare_turn(
             store,
             thread_id=thread,
-            branch_id=branch_id,
             content="Second preference.",
             provider_id=_PROVIDER_ID,
             model_id=_MODEL_ID,
@@ -444,7 +442,7 @@ async def test_refinement_notifications_during_a_pass_queue_another_pass(
     store = SqliteRuntimeStore(tmp_path / "state.db")
     memory_store = SqliteMemoryStore(tmp_path / "memory.db")
     try:
-        thread, branch_id, turns = _thread_with_turns(store, ["First preference."])
+        thread, turns = _thread_with_turns(store, ["First preference."])
         _turn_id, run_id, first_item = turns[0]
         provider = _QueuedBlockingProvider([_response(_candidate(first_item))])
         service = _service(
@@ -459,7 +457,6 @@ async def test_refinement_notifications_during_a_pass_queue_another_pass(
         prepared = prepare_turn(
             store,
             thread_id=thread,
-            branch_id=branch_id,
             content="Second preference.",
             provider_id=_PROVIDER_ID,
             model_id=_MODEL_ID,
@@ -488,7 +485,7 @@ async def test_refinement_bounds_item_and_candidate_budgets(tmp_path: Path) -> N
     memory_store = SqliteMemoryStore(tmp_path / "memory.db")
     try:
         contents = [f"Item number {index}." for index in range(MEMORY_REFINEMENT_MAX_ITEMS + 5)]
-        thread, _branch_id, turns = _thread_with_turns(store, contents)
+        thread, turns = _thread_with_turns(store, contents)
         _turn_id, run_id, _item_id = turns[0]
         candidates = [
             _candidate(turns[0][2], content=f"Fact number {index}.")
@@ -520,7 +517,7 @@ async def test_refinement_input_budget_defers_oversized_items(tmp_path: Path) ->
     memory_store = SqliteMemoryStore(tmp_path / "memory.db")
     try:
         contents = [f"{index}" + ("x" * 8_000) for index in range(6)]
-        thread, _branch_id, turns = _thread_with_turns(store, contents)
+        thread, turns = _thread_with_turns(store, contents)
         _turn_id, run_id, _item_id = turns[0]
         provider = _ExtractionProvider(['{"memories":[]}', '{"memories":[]}'])
         service = _service(
@@ -555,7 +552,7 @@ def test_auto_extracted_writes_are_idempotent_and_deduplicated(tmp_path: Path) -
     store = SqliteRuntimeStore(tmp_path / "state.db")
     memory_store = SqliteMemoryStore(tmp_path / "memory.db")
     try:
-        _thread_id, _branch_id, turns = _thread_with_turns(
+        _thread_id, turns = _thread_with_turns(
             store, ["Durable state lives in SQLite."]
         )
         _turn_id, _run_id, item_id = turns[0]
@@ -617,7 +614,7 @@ async def test_refinement_skips_canonical_duplicates_and_logs_counts(
     store = SqliteRuntimeStore(tmp_path / "state.db")
     memory_store = SqliteMemoryStore(tmp_path / "memory.db")
     try:
-        thread, branch_id, turns = _thread_with_turns(
+        thread, turns = _thread_with_turns(
             store,
             ["The user prefers dark mode."],
         )
@@ -639,7 +636,6 @@ async def test_refinement_skips_canonical_duplicates_and_logs_counts(
         prepared = prepare_turn(
             store,
             thread_id=thread,
-            branch_id=branch_id,
             content="Another turn restates the same preference.",
             provider_id=_PROVIDER_ID,
             model_id=_MODEL_ID,
@@ -674,7 +670,7 @@ async def test_refinement_merges_explicit_memory_id_as_new_revision(
     store = SqliteRuntimeStore(tmp_path / "state.db")
     memory_store = SqliteMemoryStore(tmp_path / "memory.db")
     try:
-        thread, branch_id, turns = _thread_with_turns(
+        thread, turns = _thread_with_turns(
             store,
             ["The user prefers dark mode."],
         )
@@ -694,7 +690,6 @@ async def test_refinement_merges_explicit_memory_id_as_new_revision(
         prepared = prepare_turn(
             store,
             thread_id=thread,
-            branch_id=branch_id,
             content="The user corrects the theme preference.",
             provider_id=_PROVIDER_ID,
             model_id=_MODEL_ID,
@@ -745,7 +740,7 @@ async def test_refinement_auto_merges_a_supplement_without_memory_id(
     store = SqliteRuntimeStore(tmp_path / "state.db")
     memory_store = SqliteMemoryStore(tmp_path / "memory.db")
     try:
-        thread, branch_id, turns = _thread_with_turns(
+        thread, turns = _thread_with_turns(
             store,
             ["The user prefers dark mode."],
         )
@@ -765,7 +760,6 @@ async def test_refinement_auto_merges_a_supplement_without_memory_id(
         prepared = prepare_turn(
             store,
             thread_id=thread,
-            branch_id=branch_id,
             content="The preference gains a detail.",
             provider_id=_PROVIDER_ID,
             model_id=_MODEL_ID,
@@ -805,7 +799,7 @@ async def test_refinement_rejects_explicit_target_with_changed_kind(
     store = SqliteRuntimeStore(tmp_path / "state.db")
     memory_store = SqliteMemoryStore(tmp_path / "memory.db")
     try:
-        thread, branch_id, turns = _thread_with_turns(
+        thread, turns = _thread_with_turns(
             store,
             ["The user prefers dark mode."],
         )
@@ -833,7 +827,6 @@ async def test_refinement_rejects_explicit_target_with_changed_kind(
         prepared = prepare_turn(
             store,
             thread_id=thread,
-            branch_id=branch_id,
             content="A different kind must not retarget the same Memory.",
             provider_id=_PROVIDER_ID,
             model_id=_MODEL_ID,
@@ -868,7 +861,7 @@ async def test_refinement_failures_are_isolated(tmp_path: Path) -> None:
     store = SqliteRuntimeStore(tmp_path / "state.db")
     memory_store = SqliteMemoryStore(tmp_path / "memory.db")
     try:
-        thread, _branch_id, turns = _thread_with_turns(store, ["We deploy on Fridays."])
+        thread, turns = _thread_with_turns(store, ["We deploy on Fridays."])
         _turn_id, run_id, item_id = turns[0]
         failing = _ExtractionProvider(
             [ProviderFailure("server", "provider is unavailable", retryable=True)]
@@ -922,7 +915,7 @@ async def test_run_terminal_observer_failure_does_not_break_settlement(
 ) -> None:
     store = SqliteRuntimeStore(tmp_path / "state.db")
     try:
-        _thread_id, _branch_id, turns = _thread_with_turns(
+        _thread_id, turns = _thread_with_turns(
             store, ["Keep the repository tidy."]
         )
         _turn_id, run_id, _item_id = turns[0]
@@ -960,7 +953,7 @@ async def test_refinement_never_writes_protected_values(tmp_path: Path) -> None:
     memory_store = SqliteMemoryStore(tmp_path / "memory.db")
     secret = "sk-live-secret-value"
     try:
-        thread, _branch_id, turns = _thread_with_turns(
+        thread, turns = _thread_with_turns(
             store, ["Our key is sk-live-secret-value."]
         )
         _turn_id, run_id, item_id = turns[0]
@@ -1002,7 +995,7 @@ async def test_workspace_scope_without_workspace_is_dropped(tmp_path: Path) -> N
     store = SqliteRuntimeStore(tmp_path / "state.db")
     memory_store = SqliteMemoryStore(tmp_path / "memory.db")
     try:
-        thread, _branch_id, turns = _thread_with_turns(store, ["A workspace fact."])
+        thread, turns = _thread_with_turns(store, ["A workspace fact."])
         _turn_id, run_id, item_id = turns[0]
         provider = _ExtractionProvider(
             [_response(_candidate(item_id, scope="workspace"))]
@@ -1031,7 +1024,7 @@ async def test_close_cancels_inflight_refinement_and_stops_scheduling(
     store = SqliteRuntimeStore(tmp_path / "state.db")
     memory_store = SqliteMemoryStore(tmp_path / "memory.db")
     try:
-        _thread_id, _branch_id, turns = _thread_with_turns(store, ["A preference."])
+        _thread_id, turns = _thread_with_turns(store, ["A preference."])
         _turn_id, run_id, _item_id = turns[0]
         provider = _BlockingProvider('{"memories":[]}')
         service = _service(
@@ -1094,7 +1087,7 @@ def test_memory_schema_version_and_cursor_drift(tmp_path: Path) -> None:
 def test_settled_reader_orders_filters_and_resumes(tmp_path: Path) -> None:
     store = SqliteRuntimeStore(tmp_path / "state.db")
     try:
-        thread, _branch_id, turns = _thread_with_turns(
+        thread, turns = _thread_with_turns(
             store, ["First message.", "Second message."]
         )
         _turn_id, run_id, _item_id = turns[0]

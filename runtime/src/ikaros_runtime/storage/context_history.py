@@ -49,12 +49,12 @@ class ContextTurnPage:
 def context_turn_ordinal(
     connection: sqlite3.Connection,
     *,
-    branch_id: str,
+    thread_id: str,
     turn_id: str,
 ) -> int:
     row = connection.execute(
-        "SELECT ordinal FROM turns WHERE id = ? AND branch_id = ?",
-        (turn_id, branch_id),
+        "SELECT ordinal FROM turns WHERE id = ? AND thread_id = ?",
+        (turn_id, thread_id),
     ).fetchone()
     if row is None:
         raise LookupError("context boundary turn was not found")
@@ -64,7 +64,7 @@ def context_turn_ordinal(
 def list_context_turn_page(
     connection: sqlite3.Connection,
     *,
-    branch_id: str,
+    thread_id: str,
     before_ordinal: int,
     limit: int,
 ) -> ContextTurnPage:
@@ -74,11 +74,11 @@ def list_context_turn_page(
         """
         SELECT id, ordinal
         FROM turns
-        WHERE branch_id = ? AND ordinal < ?
+        WHERE thread_id = ? AND ordinal < ?
         ORDER BY ordinal DESC
         LIMIT ?
         """,
-        (branch_id, before_ordinal, limit + 1),
+        (thread_id, before_ordinal, limit + 1),
     ).fetchall()
     has_more = len(rows) > limit
     selected_rows = rows[:limit]
@@ -214,7 +214,7 @@ def load_context_for_revision(
 def select_context_revision(
     connection: sqlite3.Connection,
     *,
-    branch_id: str,
+    thread_id: str,
     turn_id: str,
     run_id: str,
     config: RunConfig,
@@ -229,10 +229,10 @@ def select_context_revision(
     omission_notice_tokens = 0
     first_page: ContextTurnPage | None = None
     try:
-        ordinal = context_turn_ordinal(connection, branch_id=branch_id, turn_id=turn_id)
+        ordinal = context_turn_ordinal(connection, thread_id=thread_id, turn_id=turn_id)
         first_page = list_context_turn_page(
             connection,
-            branch_id=branch_id,
+            thread_id=thread_id,
             before_ordinal=ordinal,
             limit=HISTORY_TURN_PAGE_SIZE,
         )
@@ -258,7 +258,7 @@ def select_context_revision(
     while not selector.stopped:
         page = first_page or list_context_turn_page(
             connection,
-            branch_id=branch_id,
+            thread_id=thread_id,
             before_ordinal=before_ordinal,
             limit=HISTORY_TURN_PAGE_SIZE,
         )
@@ -388,7 +388,7 @@ def _validate_frozen_status(
             FROM runs r JOIN turns t ON t.id = r.turn_id
             JOIN runs current_run ON current_run.id = ?
             JOIN turns current_turn ON current_turn.id = current_run.turn_id
-            WHERE r.id IN ({placeholders}) AND t.branch_id = current_turn.branch_id
+            WHERE r.id IN ({placeholders}) AND t.thread_id = current_turn.thread_id
               AND t.ordinal < current_turn.ordinal""",
             (run_id, *(run.run_id for run in requested)),
         ).fetchall()

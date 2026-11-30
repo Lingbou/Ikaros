@@ -44,7 +44,6 @@ def prepare_turn(
     store: SqliteRuntimeStore,
     *,
     thread_id: str,
-    branch_id: str,
     content: str,
     provider_id: str,
     model_id: str,
@@ -56,7 +55,6 @@ def prepare_turn(
 ) -> PreparedTurn:
     return store.prepare_turn(
         thread_id=thread_id,
-        branch_id=branch_id,
         content=content,
         run_config_template=run_config_template(
             provider_id,
@@ -91,7 +89,6 @@ def run_config(
         ),
         user_item_id="item_test",
         thread_id="thread_test",
-        branch_id="branch_test",
         turn_id="turn_test",
         run_id="run_test",
         workspace=workspace,

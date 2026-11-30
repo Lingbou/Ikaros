@@ -218,7 +218,6 @@ async def test_outside_preview_requires_matching_same_thread_file_tool(tmp_path:
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="Read",
             provider_id="scripted",
             model_id="scripted-v1",

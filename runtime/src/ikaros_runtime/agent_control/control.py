@@ -523,7 +523,6 @@ class AgentControlService:
             )
 
         parent_config = self._store.get_run_config(parent_run_id)
-        thread = self._store.get_thread(record.thread_id).thread
         base_config = parent_config
         if record.latest_run_id is not None:
             with suppress(LookupError):
@@ -577,7 +576,6 @@ class AgentControlService:
             }
             prepared = self._store.prepare_turn(
                 thread_id=record.thread_id,
-                branch_id=thread.default_branch_id,
                 content=content,
                 run_config_template=selection.template,
                 client_request_id=client_request_id,
@@ -772,7 +770,6 @@ class AgentControlService:
             thread = self._store.get_thread(existing.thread_id).thread
         prepared = self._store.prepare_turn(
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content=message,
             run_config_template=selection.template,
             client_request_id=f"subagent-turn:{request_id}",

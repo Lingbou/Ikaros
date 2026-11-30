@@ -19,7 +19,7 @@ def file_tool_call(
     allowed: frozenset[str] = frozenset({"read", "write", "edit"}),
 ) -> tuple[sqlite3.Row, JsonObject]:
     row = connection.execute(
-        """SELECT i.*, t.thread_id, t.branch_id, ri.config_json
+        """SELECT i.*, t.thread_id, ri.config_json
         FROM items i JOIN turns t ON t.id = i.turn_id
         JOIN run_configs ri ON ri.run_id = i.run_id
         WHERE i.id = ? AND t.thread_id = ? AND i.kind = 'tool_call'""",

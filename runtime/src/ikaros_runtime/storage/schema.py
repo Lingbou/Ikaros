@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-SCHEMA_VERSION = 23
+SCHEMA_VERSION = 24
 _FILE_CHANGES_SCHEMA = """
 CREATE TABLE file_changes (
     tool_call_item_id TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
@@ -18,7 +18,6 @@ CREATE TABLE events (
     schema_version INTEGER NOT NULL CHECK (schema_version >= 1),
     event_type TEXT NOT NULL,
     thread_id TEXT,
-    branch_id TEXT,
     turn_id TEXT,
     run_id TEXT,
     item_id TEXT,
@@ -35,7 +34,6 @@ CREATE TABLE threads (
     id TEXT PRIMARY KEY,
     title TEXT,
     title_source TEXT CHECK (title_source IN ('provisional', 'user', 'auto')),
-    default_branch_id TEXT NOT NULL UNIQUE,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     archived_at TEXT,
@@ -83,25 +81,14 @@ CREATE TABLE agent_tree_budgets (
     created_at TEXT NOT NULL
 );
 
-CREATE TABLE branches (
-    id TEXT PRIMARY KEY,
-    thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
-    created_at TEXT NOT NULL,
-    is_default INTEGER NOT NULL CHECK (is_default IN (0, 1))
-);
-
-CREATE UNIQUE INDEX branches_default_thread_idx
-ON branches(thread_id) WHERE is_default = 1;
-
 CREATE TABLE turns (
     id TEXT PRIMARY KEY,
     thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
-    branch_id TEXT NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
     ordinal INTEGER NOT NULL,
     status TEXT NOT NULL,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
-    UNIQUE(branch_id, ordinal)
+    UNIQUE(thread_id, ordinal)
 );
 
 CREATE TABLE runs (

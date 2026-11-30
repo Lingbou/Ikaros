@@ -73,7 +73,6 @@ async def _start_durable_command(
     turn = prepare_turn(
         store,
         thread_id=thread.id,
-        branch_id=thread.default_branch_id,
         content="Run a command",
         provider_id="scripted",
         model_id="scripted-v1",
@@ -326,7 +325,6 @@ async def test_manual_cancellation_stops_wait_and_process_tree_but_preserves_par
         turn = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content=f"/process.run {command}",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -465,7 +463,6 @@ async def test_terminal_process_cannot_become_running_during_append_or_rebuild(
             store._append_event(
                 event_type="process.recorded",
                 thread_id=run.thread_id,
-                branch_id=run.branch_id,
                 turn_id=run.turn_id,
                 run_id=run.id,
                 item_id=context.item_id,

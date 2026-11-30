@@ -31,22 +31,14 @@ function thread(id: string, title: string, events: AgentEvent[]): Thread {
     id,
     projectId: null,
     title,
-    activeBranchId: `branch_${id}`,
-    branches: [
+    turns: [
       {
-        id: `branch_${id}`,
-        threadId: id,
-        turns: [
-          {
-            id: "turn_child",
-            branchId: `branch_${id}`,
-            status: "completed",
-            events,
-          },
-        ],
-        createdAt: "2026-10-21T00:00:00.000Z",
+        id: "turn_child",
+        status: "completed",
+        events,
       },
     ],
+    createdAt: "2026-10-21T00:00:00.000Z",
     updatedAt: "2026-10-21T00:00:00.000Z",
   };
 }

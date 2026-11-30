@@ -18,7 +18,6 @@ function processEvent(
     schemaVersion: RUNTIME_JOURNAL_EVENT_SCHEMA_VERSION,
     type,
     threadId: "thread-1",
-    branchId: "branch-1",
     turnId: "turn-1",
     runId: "run-1",
     itemId: "call-1",

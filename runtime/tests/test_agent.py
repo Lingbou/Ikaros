@@ -460,7 +460,6 @@ async def test_provider_failure_settles_run_once_without_an_empty_message(tmp_pa
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="fail safely",
             provider_id="failing",
             model_id="failing-v1",
@@ -499,7 +498,6 @@ async def test_running_provider_stops_after_cancellation_and_preserves_partial_t
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="cancel me",
             provider_id="pausing",
             model_id="pausing-v1",
@@ -562,7 +560,6 @@ async def test_text_deltas_are_batched_without_changing_final_text_or_event_orde
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="stream many chunks",
             provider_id="chunked",
             model_id="chunked-v1",
@@ -616,7 +613,6 @@ async def test_text_delta_time_window_flushes_on_the_next_arriving_chunk(
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="flush by time",
             provider_id="chunked",
             model_id="chunked-v1",
@@ -651,7 +647,6 @@ async def test_provider_failure_flushes_safe_pending_text_before_terminal_events
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="fail after text",
             provider_id="chunked",
             model_id="chunked-v1",
@@ -694,7 +689,6 @@ async def test_cancellation_flushes_safe_pending_text_before_terminal_events(
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="cancel buffered text",
             provider_id="pausing",
             model_id="pausing-v1",
@@ -746,7 +740,6 @@ async def test_changed_protected_values_discard_unpersisted_text_batch(
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="change protection",
             provider_id="changing",
             model_id="changing-v1",
@@ -803,7 +796,6 @@ async def test_agent_executes_a_scripted_tool_loop_and_persists_provider_context
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="user-content-sentinel",
             provider_id="tool-loop",
             model_id="tool-loop-v1",
@@ -894,13 +886,13 @@ async def test_agent_executes_a_scripted_tool_loop_and_persists_provider_context
         assert run_events[-1].payload["status"] == "completed"
 
         before_rebuild = store.context_items(
-            thread.default_branch_id,
+            thread.id,
             through_turn_id=prepared.turn_id,
         )
         store.rebuild_projections()
         assert (
             store.context_items(
-                thread.default_branch_id,
+                thread.id,
                 through_turn_id=prepared.turn_id,
             )
             == before_rebuild
@@ -924,7 +916,6 @@ async def test_agent_rejects_provider_configuration_drift_before_model_input(
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="do not run on a changed provider",
             provider_id="provider-drift",
             model_id="provider-model",
@@ -965,7 +956,6 @@ async def test_agent_rejects_identity_drift_before_model_input(tmp_path: Path) -
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="do not run under a different Runtime identity",
             provider_id="identity-drift",
             model_id="identity-model",
@@ -1006,7 +996,6 @@ async def test_agent_rejects_pre_gate4_null_identity_before_model_input(
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="do not resume without the current release identity",
             provider_id="legacy-identity",
             model_id="legacy-model",
@@ -1048,7 +1037,6 @@ async def test_agent_rejects_changed_tool_definitions_but_ignores_registry_order
         changed = prepare_turn(
             store,
             thread_id=changed_thread.id,
-            branch_id=changed_thread.default_branch_id,
             content="reject changed tools",
             provider_id="tool-drift",
             model_id="tool-model",
@@ -1079,7 +1067,6 @@ async def test_agent_rejects_changed_tool_definitions_but_ignores_registry_order
         reordered = prepare_turn(
             store,
             thread_id=reordered_thread.id,
-            branch_id=reordered_thread.default_branch_id,
             content="accept reordered tools",
             provider_id="tool-order",
             model_id="tool-model",
@@ -1121,7 +1108,6 @@ async def test_agent_records_provider_usage_once_for_each_completed_model_step(
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="run the tool",
             provider_id="usage-tool-loop",
             model_id="usage-model",
@@ -1179,7 +1165,6 @@ async def test_agent_keeps_completed_step_usage_when_the_following_tool_crashes(
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="run the failing tool",
             provider_id="usage-tool-loop",
             model_id="usage-model",
@@ -1225,7 +1210,6 @@ async def test_agent_does_not_record_usage_until_the_full_stream_is_validated(
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="reject malformed provider output",
             provider_id="invalid-completed",
             model_id="invalid-completed-v1",
@@ -1273,7 +1257,6 @@ async def test_agent_does_not_record_usage_when_trailing_security_validation_fai
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="reject stale security snapshot",
             provider_id="usage-protection-change",
             model_id="usage-model",
@@ -1317,7 +1300,6 @@ async def test_agent_never_persists_protected_response_metadata(tmp_path: Path) 
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="reject protected metadata",
             provider_id="unsafe-metadata",
             model_id="unsafe-metadata-v1",
@@ -1359,7 +1341,6 @@ async def test_agent_rejects_conflicting_response_metadata_and_keeps_first_ident
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="reject conflicting metadata",
             provider_id="conflicting-metadata",
             model_id="conflicting-metadata-v1",
@@ -1410,7 +1391,6 @@ async def test_prepared_step_is_finished_when_live_event_publication_fails(
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="settle the prepared step",
             provider_id="unused-provider",
             model_id="unused-model",
@@ -1455,7 +1435,6 @@ async def test_agent_accepts_narration_and_tool_calls_in_one_provider_response(
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="show the tool",
             provider_id="narrated",
             model_id="narrated-v1",
@@ -1515,12 +1494,12 @@ async def test_agent_accepts_narration_and_tool_calls_in_one_provider_response(
         assert events[-1].payload["status"] == "completed"
 
         before_rebuild = store.context_items(
-            thread.default_branch_id,
+            thread.id,
             through_turn_id=prepared.turn_id,
         )
         store.rebuild_projections()
         rebuilt = store.context_items(
-            thread.default_branch_id,
+            thread.id,
             through_turn_id=prepared.turn_id,
         )
         assert rebuilt == before_rebuild
@@ -1551,7 +1530,6 @@ async def test_agent_rejects_text_emitted_after_a_completed_tool_call(tmp_path: 
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="reject malformed ordering",
             provider_id="late-text",
             model_id="late-text-v1",
@@ -1600,7 +1578,6 @@ async def test_agent_passes_the_thread_workspace_to_tool_execution(tmp_path: Pat
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="run in the workspace",
             provider_id="tool-loop",
             model_id="tool-loop-v1",
@@ -1637,7 +1614,6 @@ async def test_agent_replaces_a_tool_result_containing_protected_values(tmp_path
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="run the tool safely",
             provider_id="tool-loop",
             model_id="tool-loop-v1",
@@ -1684,7 +1660,6 @@ async def test_agent_returns_stale_content_to_the_provider_and_rebuilds_it(
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="edit safely",
             provider_id="tool-loop",
             model_id="tool-loop-v1",
@@ -1712,12 +1687,12 @@ async def test_agent_returns_stale_content_to_the_provider_and_rebuilds_it(
         assert result_event.payload["item"]["data"]["result"]["errorCode"] == "stale_content"
 
         before_rebuild = store.context_items(
-            thread.default_branch_id,
+            thread.id,
             through_turn_id=prepared.turn_id,
         )
         store.rebuild_projections()
         after_rebuild = store.context_items(
-            thread.default_branch_id,
+            thread.id,
             through_turn_id=prepared.turn_id,
         )
         assert after_rebuild == before_rebuild
@@ -1825,7 +1800,6 @@ async def test_more_than_one_hundred_model_calls_complete_and_survive_rebuild(
         )
         prepared = store.prepare_turn(
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="finish all 100 operations",
             run_config_template=template,
         )
@@ -1847,7 +1821,6 @@ async def test_more_than_one_hundred_model_calls_complete_and_survive_rebuild(
         ]
         before = store.list_turn_page(
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             cursor=None,
             limit=50,
         ).to_wire()
@@ -1856,7 +1829,6 @@ async def test_more_than_one_hundred_model_calls_complete_and_survive_rebuild(
         assert (
             store.list_turn_page(
                 thread_id=thread.id,
-                branch_id=thread.default_branch_id,
                 cursor=None,
                 limit=50,
             ).to_wire()
@@ -1902,7 +1874,6 @@ async def test_manual_cancellation_closes_blocked_provider_and_preserves_known_m
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="wait until I cancel",
             provider_id="test",
             model_id="test",

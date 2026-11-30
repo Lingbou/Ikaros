@@ -10,7 +10,6 @@ export interface RuntimeWorkspaceSummary {
 export interface RuntimeThreadSummary {
   id: string;
   title: string | null;
-  defaultBranchId: string;
   workspace: RuntimeWorkspaceSummary | null;
   createdAt: string;
   updatedAt: string;
@@ -22,7 +21,6 @@ export interface RuntimeJournalEvent {
   schemaVersion: typeof RUNTIME_JOURNAL_EVENT_SCHEMA_VERSION;
   type: RuntimeJournalEventType;
   threadId: string | null;
-  branchId: string | null;
   turnId: string | null;
   runId: string | null;
   itemId: string | null;
@@ -284,7 +282,6 @@ export interface RuntimeAgentTreeResult {
 
 export interface RuntimeTurnListParams {
   threadId: string;
-  branchId: string;
   cursor?: string;
   limit?: number;
 }
@@ -336,7 +333,6 @@ export interface RuntimeAgentNotice {
 export interface RuntimeTurnHistory {
   id: string;
   threadId: string;
-  branchId: string;
   ordinal: number;
   status: "queued" | "running" | "completed" | "failed" | "cancelled";
   createdAt: string;
@@ -379,7 +375,6 @@ export interface RuntimeAttachmentInput {
 
 export interface RuntimeTurnStartParams {
   threadId: string;
-  branchId: string;
   content: string;
   providerId: string;
   modelId: string;
@@ -389,7 +384,6 @@ export interface RuntimeTurnStartParams {
 
 export interface RuntimeTurnStartResult {
   threadId: string;
-  branchId: string;
   turnId: string;
   runId: string;
 }

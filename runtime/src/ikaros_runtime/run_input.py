@@ -408,7 +408,6 @@ class RunConfig:
 
     user_item_id: str
     thread_id: str
-    branch_id: str
     turn_id: str
     run_id: str
     workspace: WorkspaceSummary | None
@@ -474,7 +473,6 @@ class RunConfig:
         for label, value in (
             ("User Item ID", self.user_item_id),
             ("Thread ID", self.thread_id),
-            ("Branch ID", self.branch_id),
             ("Turn ID", self.turn_id),
             ("Run ID", self.run_id),
         ):
@@ -487,7 +485,6 @@ class RunConfig:
         *,
         user_item_id: str,
         thread_id: str,
-        branch_id: str,
         turn_id: str,
         run_id: str,
         workspace: WorkspaceSummary | None,
@@ -495,7 +492,6 @@ class RunConfig:
         return cls(
             user_item_id=user_item_id,
             thread_id=thread_id,
-            branch_id=branch_id,
             turn_id=turn_id,
             run_id=run_id,
             workspace=workspace,
@@ -520,7 +516,6 @@ class RunConfig:
         return {
             "userItemId": self.user_item_id,
             "threadId": self.thread_id,
-            "branchId": self.branch_id,
             "turnId": self.turn_id,
             "runId": self.run_id,
             "workspace": self.workspace.to_wire() if self.workspace is not None else None,
@@ -554,7 +549,6 @@ class RunConfig:
             raise ValueError("Run configuration snapshots are invalid")
         user_item_id = _as_str(row["userItemId"])
         thread_id = _as_str(row["threadId"])
-        branch_id = _as_str(row["branchId"])
         turn_id = _as_str(row["turnId"])
         run_id = _as_str(row["runId"])
         provider_id = _as_str(row["providerId"])
@@ -596,7 +590,6 @@ class RunConfig:
         return cls(
             user_item_id=user_item_id,
             thread_id=thread_id,
-            branch_id=branch_id,
             turn_id=turn_id,
             run_id=run_id,
             workspace=workspace,
@@ -1655,7 +1648,6 @@ _INSTRUCTION_SLOT_KEYS = {"outputStyle", "identityCore", "skillCatalog"}
 _RUN_CONFIG_KEYS = {
     "userItemId",
     "threadId",
-    "branchId",
     "turnId",
     "runId",
     "workspace",

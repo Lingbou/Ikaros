@@ -153,7 +153,6 @@ def test_repair_restores_model_usage_projection_from_the_journal(tmp_path: Path)
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="measure",
             provider_id="deepseek",
             model_id="deepseek-chat",
@@ -206,14 +205,13 @@ def test_repair_rolls_back_on_an_unknown_event_and_preserves_its_automatic_backu
             store._connection.execute(
                 """
                 INSERT INTO events(
-                    schema_version, event_type, thread_id, branch_id,
+                    schema_version, event_type, thread_id,
                     created_at, payload_json
-                ) VALUES (?, 'future.event', ?, ?, ?, '{}')
+                ) VALUES (?, 'future.event', ?, ?, '{}')
                 """,
                 (
                     JOURNAL_EVENT_SCHEMA_VERSION,
                     thread.id,
-                    thread.default_branch_id,
                     utc_now(),
                 ),
             )
@@ -259,7 +257,6 @@ def test_check_rejects_a_deleted_tail_event_before_the_next_append_can_skip_a_se
     try:
         store.create_thread("Deleted tail")
         with store._connection:
-            store._connection.execute("DELETE FROM branches")
             store._connection.execute("DELETE FROM threads")
             store._connection.execute("DELETE FROM events")
 
@@ -441,7 +438,7 @@ def _journal_rows(connection: sqlite3.Connection) -> list[tuple[object, ...]]:
         tuple(row)
         for row in connection.execute(
             """
-            SELECT seq, schema_version, event_type, thread_id, branch_id, turn_id,
+            SELECT seq, schema_version, event_type, thread_id, turn_id,
                    run_id, item_id, created_at, payload_json
             FROM events ORDER BY seq
             """
@@ -454,7 +451,6 @@ def _projection_rows(connection: sqlite3.Connection) -> dict[str, list[tuple[obj
         table: [tuple(row) for row in connection.execute(f"SELECT * FROM {table} ORDER BY 1")]
         for table in (
             "threads",
-            "branches",
             "turns",
             "runs",
             "agent_notices",

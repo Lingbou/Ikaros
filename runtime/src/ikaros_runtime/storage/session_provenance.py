@@ -39,7 +39,6 @@ def capture_session_item_provenance(
     snapshot = {
         "schemaVersion": SESSION_ITEM_PROVENANCE_SCHEMA_VERSION,
         "threadId": thread_id,
-        "branchId": str(row["branch_id"]),
         "item": {
             "id": str(row["id"]),
             "turnId": turn_id,

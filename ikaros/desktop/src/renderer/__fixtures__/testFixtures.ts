@@ -75,7 +75,6 @@ function completedTurn(
   return {
     id: turnId,
     threadId,
-    branchId: `${threadId}-main`,
     ordinal,
     status: "completed",
     createdAt: TEST_RUNTIME_AT,
@@ -111,7 +110,6 @@ function summary(
   return {
     id: threadId,
     title,
-    defaultBranchId: `${threadId}-main`,
     workspace,
     createdAt: TEST_RUNTIME_AT,
     updatedAt: TEST_RUNTIME_AT,

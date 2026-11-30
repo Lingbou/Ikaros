@@ -17,7 +17,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { activeBranch, type AgentEvent, type Turn } from "../domain";
+import type { AgentEvent, Turn } from "../domain";
 import { useTranslation } from "../i18n";
 import { selectCurrentThread, selectThreadById, useAppStore } from "../store";
 import { EventCard } from "./EventCard";
@@ -338,8 +338,7 @@ export function EventFeed({
   const loadOlderRuntimeTurns = useAppStore(
     (state) => state.loadOlderRuntimeTurns,
   );
-  const branch = activeBranch(thread);
-  const turns = branch?.turns;
+  const turns = thread?.turns;
   const [groupExpansion, setGroupExpansion] = useState<Map<string, boolean>>(
     () => new Map(),
   );
@@ -412,7 +411,7 @@ export function EventFeed({
   const shouldFollowRef = useRef(true);
   const animatedEventIdsRef = useRef(new Set<string>());
   const animationScopeRef = useRef<string | null>(null);
-  const animationScope = thread && branch ? `${thread.id}:${branch.id}` : null;
+  const animationScope = thread ? thread.id : null;
   const pendingPrependAnchorRef = useRef<{
     scope: string;
     eventId: string;
@@ -488,7 +487,7 @@ export function EventFeed({
   useEffect(() => {
     shouldFollowRef.current = true;
     setActiveAnchorId(turnAnchors.at(-1)?.id ?? null);
-  }, [branch?.id, thread?.id]);
+  }, [thread?.id]);
 
   useEffect(() => {
     if (!shouldFollowRef.current || !turnAnchors.length) return;
@@ -536,7 +535,6 @@ export function EventFeed({
     return () => window.cancelAnimationFrame(frame);
   }, [
     bottomClearance,
-    branch?.id,
     events,
     thread?.id,
     totalSize,

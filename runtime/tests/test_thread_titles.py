@@ -150,7 +150,6 @@ def _thread_with_first_turn(
     prepared = prepare_turn(
         store,
         thread_id=thread.id,
-        branch_id=thread.default_branch_id,
         content=content,
         provider_id=_PROVIDER_ID,
         model_id=_MODEL_ID,
@@ -388,11 +387,9 @@ async def test_only_the_first_run_triggers_title_generation(tmp_path: Path) -> N
         await _drain(service)
         assert len(provider.title_requests) == 1
 
-        thread = store.get_thread(thread_id).thread
         second = prepare_turn(
             store,
             thread_id=thread_id,
-            branch_id=thread.default_branch_id,
             content="Second turn.",
             provider_id=_PROVIDER_ID,
             model_id=_MODEL_ID,

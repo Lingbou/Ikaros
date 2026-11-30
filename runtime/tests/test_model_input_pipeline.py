@@ -171,7 +171,6 @@ async def test_model_input_preserves_complete_openai_wire_body(tmp_path: Path) -
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="Run both commands.",
             provider_id="custom",
             model_id="model",

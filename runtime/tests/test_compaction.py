@@ -221,7 +221,6 @@ def test_prepare_model_step_does_not_create_a_noop_compaction_revision(tmp_path:
 
         t1 = store.prepare_turn(
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="Turn 1 user request is here",
             run_config_template=template,
         )
@@ -243,7 +242,6 @@ def test_prepare_model_step_does_not_create_a_noop_compaction_revision(tmp_path:
 
         t2 = store.prepare_turn(
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="Turn 2 request",
             run_config_template=template,
         )
@@ -304,7 +302,6 @@ def test_current_run_compaction_omits_old_completed_units_and_keeps_new_items(
         )
         turn = store.prepare_turn(
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="Keep working",
             run_config_template=template,
         )
@@ -369,7 +366,6 @@ def test_current_run_overflow_drops_oversized_suffix_instead_of_failing(
         )
         turn = store.prepare_turn(
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="Keep working",
             run_config_template=template,
         )
@@ -432,7 +428,6 @@ def test_compaction_preserves_frozen_memory_omissions(tmp_path: Path) -> None:
         )
         turn = store.prepare_turn(
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="Keep working with the selected Memory",
             run_config_template=template,
         )
@@ -570,7 +565,6 @@ async def test_agent_uses_a_tool_free_semantic_summary_before_continuing(
         if summary_failure:
             history_turn = store.prepare_turn(
                 thread_id=thread.id,
-                branch_id=thread.default_branch_id,
                 content="Earlier completed context " + "h" * 500,
                 run_config_template=RunConfigTemplate.create(
                     provider=ProviderExecutionSnapshot(
@@ -618,7 +612,6 @@ async def test_agent_uses_a_tool_free_semantic_summary_before_continuing(
         )
         turn = store.prepare_turn(
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="Keep the verified result and finish.",
             run_config_template=template,
         )
@@ -707,7 +700,6 @@ async def test_compaction_summary_rejects_events_after_completion(tmp_path: Path
         )
         turn = store.prepare_turn(
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="request",
             run_config_template=template,
         )

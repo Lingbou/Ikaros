@@ -176,13 +176,11 @@ def _prepare(
     store: SqliteRuntimeStore,
     *,
     thread_id: str,
-    branch_id: str,
     content: str,
 ) -> PreparedTurn:
     return prepare_turn(
         store,
         thread_id=thread_id,
-        branch_id=branch_id,
         content=content,
         provider_id=GatedProvider.id,
         model_id=GatedProvider.model_id,
@@ -330,13 +328,11 @@ async def test_two_threads_advance_concurrently_with_sequenced_events(tmp_path: 
         first = _prepare(
             store,
             thread_id=first_thread.id,
-            branch_id=first_thread.default_branch_id,
             content="first",
         )
         second = _prepare(
             store,
             thread_id=second_thread.id,
-            branch_id=second_thread.default_branch_id,
             content="second",
         )
 
@@ -381,13 +377,11 @@ async def test_same_thread_runs_stay_serial(tmp_path: Path) -> None:
         first = _prepare(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="first",
         )
         second = _prepare(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="second",
         )
 
@@ -425,13 +419,11 @@ async def test_cancelling_one_run_does_not_disturb_another(tmp_path: Path) -> No
         first = _prepare(
             store,
             thread_id=first_thread.id,
-            branch_id=first_thread.default_branch_id,
             content="first",
         )
         second = _prepare(
             store,
             thread_id=second_thread.id,
-            branch_id=second_thread.default_branch_id,
             content="second",
         )
 
@@ -470,13 +462,11 @@ async def test_shutdown_stops_all_workers_and_running_runs(tmp_path: Path) -> No
         first = _prepare(
             store,
             thread_id=first_thread.id,
-            branch_id=first_thread.default_branch_id,
             content="first",
         )
         second = _prepare(
             store,
             thread_id=second_thread.id,
-            branch_id=second_thread.default_branch_id,
             content="second",
         )
 
@@ -516,19 +506,16 @@ async def test_concurrent_crash_recovery_keeps_running_and_queued_semantics(
     running_first = _prepare(
         store,
         thread_id=thread.id,
-        branch_id=thread.default_branch_id,
         content="running first",
     )
     running_second = _prepare(
         store,
         thread_id=other_thread.id,
-        branch_id=other_thread.default_branch_id,
         content="running second",
     )
     queued = _prepare(
         store,
         thread_id=thread.id,
-        branch_id=thread.default_branch_id,
         content="queued after crash",
     )
     store.mark_run_running(running_first.run_id)

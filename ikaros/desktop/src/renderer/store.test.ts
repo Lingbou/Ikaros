@@ -30,16 +30,9 @@ function thread(
     id,
     projectId,
     title: id,
-    activeBranchId: `${id}-main`,
+    turns: [],
+    createdAt: updatedAt,
     updatedAt,
-    branches: [
-      {
-        id: `${id}-main`,
-        threadId: id,
-        turns: [],
-        createdAt: updatedAt,
-      },
-    ],
   };
 }
 

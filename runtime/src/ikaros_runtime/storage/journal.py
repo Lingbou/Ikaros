@@ -16,7 +16,6 @@ def append_event(
     *,
     event_type: str,
     thread_id: str | None = None,
-    branch_id: str | None = None,
     turn_id: str | None = None,
     run_id: str | None = None,
     item_id: str | None = None,
@@ -32,15 +31,14 @@ def append_event(
     cursor = connection.execute(
         """
         INSERT INTO events(
-            schema_version, event_type, thread_id, branch_id, turn_id, run_id, item_id,
+            schema_version, event_type, thread_id, turn_id, run_id, item_id,
             created_at, payload_json
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             JOURNAL_EVENT_SCHEMA_VERSION,
             event_type,
             thread_id,
-            branch_id,
             turn_id,
             run_id,
             item_id,
@@ -55,7 +53,6 @@ def append_event(
         schema_version=JOURNAL_EVENT_SCHEMA_VERSION,
         type=event_type,
         thread_id=thread_id,
-        branch_id=branch_id,
         turn_id=turn_id,
         run_id=run_id,
         item_id=item_id,
@@ -71,7 +68,7 @@ def replay_events(
 ) -> tuple[list[JournalEvent], int]:
     rows = connection.execute(
         """
-        SELECT seq, schema_version, event_type, thread_id, branch_id, turn_id, run_id, item_id,
+        SELECT seq, schema_version, event_type, thread_id, turn_id, run_id, item_id,
                created_at, payload_json
         FROM events
         WHERE seq > ?
@@ -91,7 +88,7 @@ def latest_sequence(connection: sqlite3.Connection) -> int:
 def projection_events(connection: sqlite3.Connection) -> list[JournalEvent]:
     rows = connection.execute(
         """
-        SELECT seq, schema_version, event_type, thread_id, branch_id, turn_id, run_id, item_id,
+        SELECT seq, schema_version, event_type, thread_id, turn_id, run_id, item_id,
                created_at, payload_json
         FROM events ORDER BY seq
         """
@@ -120,7 +117,6 @@ def event_from_row(row: sqlite3.Row) -> JournalEvent:
         schema_version=stored_version,
         type=row["event_type"],
         thread_id=row["thread_id"],
-        branch_id=row["branch_id"],
         turn_id=row["turn_id"],
         run_id=row["run_id"],
         item_id=row["item_id"],

@@ -53,7 +53,6 @@ def _create_session_item(
     prepared = prepare_turn(
         store,
         thread_id=thread.id,
-        branch_id=thread.default_branch_id,
         content=content,
         provider_id="scripted",
         model_id="scripted-v1",

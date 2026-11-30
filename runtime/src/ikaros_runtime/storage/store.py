@@ -241,7 +241,6 @@ class SqliteRuntimeStore:
             return self._append_event(
                 event_type="process.recorded",
                 thread_id=run.thread_id,
-                branch_id=run.branch_id,
                 turn_id=run.turn_id,
                 run_id=run.id,
                 item_id=str(record["itemId"]),
@@ -413,7 +412,7 @@ class SqliteRuntimeStore:
         if client_request_id is not None:
             existing = self._connection.execute(
                 """
-                SELECT id, title, default_branch_id, workspace_json, created_at, updated_at,
+                SELECT id, title, workspace_json, created_at, updated_at,
                        archived_at, origin, parent_thread_id, agent_parent_run_id,
                        agent_path, agent_depth, agent_role, agent_nickname
                 FROM threads WHERE client_request_id = ?
@@ -450,8 +449,7 @@ class SqliteRuntimeStore:
                     )
                 event_row = self._connection.execute(
                     """
-                    SELECT seq, schema_version, event_type, thread_id, branch_id, turn_id, run_id,
-                           item_id,
+                    SELECT seq, schema_version, event_type, thread_id, turn_id, run_id, item_id,
                            created_at, payload_json
                     FROM events
                     WHERE event_type = 'thread.created' AND thread_id = ?
@@ -466,7 +464,6 @@ class SqliteRuntimeStore:
                     ThreadSummary(
                         id=str(existing["id"]),
                         title=existing["title"],
-                        default_branch_id=str(existing["default_branch_id"]),
                         workspace=existing_workspace,
                         created_at=str(existing["created_at"]),
                         updated_at=str(existing["updated_at"]),
@@ -477,28 +474,18 @@ class SqliteRuntimeStore:
                 )
 
         thread_id = f"thread_{uuid.uuid4().hex}"
-        branch_id = f"branch_{uuid.uuid4().hex}"
         timestamp = utc_now()
         if managed_workspace is not None:
             workspace = managed_workspace(thread_id, timestamp)
         thread = ThreadSummary(
             id=thread_id,
             title=title,
-            default_branch_id=branch_id,
             workspace=workspace,
             created_at=timestamp,
             updated_at=timestamp,
             archived_at=None,
         )
-        payload: dict[str, Any] = {
-            "thread": thread.to_wire(),
-            "branch": {
-                "id": branch_id,
-                "threadId": thread_id,
-                "createdAt": timestamp,
-                "isDefault": True,
-            },
-        }
+        payload: dict[str, Any] = {"thread": thread.to_wire()}
         payload["origin"] = origin
         if agent is not None:
             payload["agent"] = agent.to_wire()
@@ -510,11 +497,10 @@ class SqliteRuntimeStore:
             self._connection.execute(
                 """
                 INSERT INTO threads(
-                    id, title, title_source, default_branch_id, workspace_json,
-                    created_at, updated_at, client_request_id, origin, parent_thread_id,
-                    agent_parent_run_id, agent_path, agent_depth, agent_role,
-                    agent_nickname
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    id, title, title_source, workspace_json, created_at, updated_at,
+                    client_request_id, origin, parent_thread_id, agent_parent_run_id,
+                    agent_path, agent_depth, agent_role, agent_nickname
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     thread_id,
@@ -522,7 +508,6 @@ class SqliteRuntimeStore:
                     # A title supplied at creation is a client placeholder: the
                     # Thread title service may replace it with a model title.
                     "provisional" if title is not None else None,
-                    branch_id,
                     workspace_to_json(workspace),
                     timestamp,
                     timestamp,
@@ -536,13 +521,6 @@ class SqliteRuntimeStore:
                     agent.nickname if agent is not None else None,
                 ),
             )
-            self._connection.execute(
-                """
-                INSERT INTO branches(id, thread_id, created_at, is_default)
-                VALUES (?, ?, ?, 1)
-                """,
-                (branch_id, thread_id, timestamp),
-            )
             if tree_budget is not None:
                 insert_agent_tree_budget(
                     self._connection,
@@ -553,7 +531,6 @@ class SqliteRuntimeStore:
             event = self._append_event(
                 event_type="thread.created",
                 thread_id=thread_id,
-                branch_id=branch_id,
                 payload=payload,
                 timestamp=timestamp,
             )
@@ -682,7 +659,6 @@ class SqliteRuntimeStore:
         updated = ThreadSummary(
             id=current.id,
             title=title,
-            default_branch_id=current.default_branch_id,
             workspace=current.workspace,
             created_at=current.created_at,
             updated_at=timestamp,
@@ -700,7 +676,6 @@ class SqliteRuntimeStore:
             event = self._append_event(
                 event_type="thread.renamed",
                 thread_id=thread_id,
-                branch_id=current.default_branch_id,
                 timestamp=timestamp,
                 payload={"thread": updated.to_wire(), "titleSource": title_source},
             )
@@ -769,7 +744,6 @@ class SqliteRuntimeStore:
         updated = ThreadSummary(
             id=current.id,
             title=current.title,
-            default_branch_id=current.default_branch_id,
             workspace=current.workspace,
             created_at=current.created_at,
             updated_at=timestamp,
@@ -784,7 +758,6 @@ class SqliteRuntimeStore:
             event = self._append_event(
                 event_type=event_type,
                 thread_id=thread_id,
-                branch_id=current.default_branch_id,
                 timestamp=timestamp,
                 payload={"thread": updated.to_wire()},
             )
@@ -794,14 +767,12 @@ class SqliteRuntimeStore:
         self,
         *,
         thread_id: str,
-        branch_id: str,
         cursor: str | None,
         limit: int,
     ) -> TurnHistoryPage:
         return list_turn_history_page(
             self._connection,
             thread_id=thread_id,
-            branch_id=branch_id,
             cursor=cursor,
             limit=limit,
         )
@@ -810,7 +781,6 @@ class SqliteRuntimeStore:
         self,
         *,
         thread_id: str,
-        branch_id: str,
         content: str,
         provider_id: str,
         model_id: str,
@@ -820,7 +790,6 @@ class SqliteRuntimeStore:
         return find_turn_by_client_request_id(
             self._connection,
             thread_id=thread_id,
-            branch_id=branch_id,
             content=content,
             provider_id=provider_id,
             attachments=attachments,
@@ -832,7 +801,6 @@ class SqliteRuntimeStore:
         self,
         *,
         thread_id: str,
-        branch_id: str,
         content: str,
         run_config_template: RunConfigTemplate,
         client_request_id: str | None = None,
@@ -845,7 +813,6 @@ class SqliteRuntimeStore:
         if client_request_id is not None:
             existing = self.find_turn_by_client_request_id(
                 thread_id=thread_id,
-                branch_id=branch_id,
                 content=content,
                 provider_id=provider_id,
                 model_id=model_id,
@@ -869,22 +836,21 @@ class SqliteRuntimeStore:
             item_data["agentMailboxMessageIds"] = list(mailbox_message_ids)
         owner = self._connection.execute(
             """
-            SELECT t.archived_at, t.workspace_json
-            FROM branches b
-            JOIN threads t ON t.id = b.thread_id
-            WHERE b.id = ? AND b.thread_id = ?
+            SELECT archived_at, workspace_json
+            FROM threads
+            WHERE id = ?
             """,
-            (branch_id, thread_id),
+            (thread_id,),
         ).fetchone()
         if owner is None:
-            raise LookupError("thread or branch was not found")
+            raise LookupError("thread was not found")
         if owner["archived_at"] is not None:
             raise LookupError("thread is archived")
 
         ordinal = int(
             self._connection.execute(
-                "SELECT COALESCE(MAX(ordinal), 0) + 1 FROM turns WHERE branch_id = ?",
-                (branch_id,),
+                "SELECT COALESCE(MAX(ordinal), 0) + 1 FROM turns WHERE thread_id = ?",
+                (thread_id,),
             ).fetchone()[0]
         )
         turn_id = f"turn_{uuid.uuid4().hex}"
@@ -896,7 +862,6 @@ class SqliteRuntimeStore:
             run_config_template,
             user_item_id=user_item_id,
             thread_id=thread_id,
-            branch_id=branch_id,
             turn_id=turn_id,
             run_id=run_id,
             workspace=workspace,
@@ -904,7 +869,6 @@ class SqliteRuntimeStore:
         turn_payload = {
             "id": turn_id,
             "threadId": thread_id,
-            "branchId": branch_id,
             "ordinal": ordinal,
             "status": "queued",
             "createdAt": timestamp,
@@ -942,10 +906,10 @@ class SqliteRuntimeStore:
         with self._connection:
             self._connection.execute(
                 """
-                INSERT INTO turns(id, thread_id, branch_id, ordinal, status, created_at, updated_at)
-                VALUES (?, ?, ?, ?, 'queued', ?, ?)
+                INSERT INTO turns(id, thread_id, ordinal, status, created_at, updated_at)
+                VALUES (?, ?, ?, 'queued', ?, ?)
                 """,
-                (turn_id, thread_id, branch_id, ordinal, timestamp, timestamp),
+                (turn_id, thread_id, ordinal, timestamp, timestamp),
             )
             self._connection.execute(
                 """
@@ -999,7 +963,6 @@ class SqliteRuntimeStore:
             user_event = self._append_event(
                 event_type="item.completed",
                 thread_id=thread_id,
-                branch_id=branch_id,
                 turn_id=turn_id,
                 run_id=run_id,
                 item_id=user_item_id,
@@ -1019,7 +982,6 @@ class SqliteRuntimeStore:
             queued_event = self._append_event(
                 event_type="run.state_changed",
                 thread_id=thread_id,
-                branch_id=branch_id,
                 turn_id=turn_id,
                 run_id=run_id,
                 timestamp=timestamp,
@@ -1030,8 +992,7 @@ class SqliteRuntimeStore:
                 consumed_event = self._append_event(
                     event_type="agent.message_consumed",
                     thread_id=thread_id,
-                    branch_id=branch_id,
-                    turn_id=turn_id,
+                            turn_id=turn_id,
                     run_id=run_id,
                     timestamp=timestamp,
                     payload={
@@ -1045,7 +1006,6 @@ class SqliteRuntimeStore:
             turn_id=turn_id,
             run_id=run_id,
             thread_id=thread_id,
-            branch_id=branch_id,
             initial_events=(user_event, queued_event, *consumed_events),
             newly_created=True,
         )
@@ -1135,14 +1095,11 @@ class SqliteRuntimeStore:
                 parent_run is not None
                 and parent_run.thread_id == child_identity.parent_thread_id
             ):
-                parent_turn = {
-                    "id": parent_run.turn_id,
-                    "branch_id": parent_run.branch_id,
-                }
+                parent_turn = {"id": parent_run.turn_id}
         if parent_turn is None:
             row = self._connection.execute(
                 """
-                SELECT id, branch_id
+                SELECT id
                 FROM turns
                 WHERE thread_id = ?
                 ORDER BY ordinal DESC
@@ -1151,7 +1108,7 @@ class SqliteRuntimeStore:
                 (child_identity.parent_thread_id,),
             ).fetchone()
             if row is not None:
-                parent_turn = {"id": str(row["id"]), "branch_id": str(row["branch_id"])}
+                parent_turn = {"id": str(row["id"])}
         run_row = self._connection.execute(
             "SELECT status, reason_code FROM runs WHERE id = ?",
             (child_run_id,),
@@ -1186,7 +1143,6 @@ class SqliteRuntimeStore:
             event = self._append_event(
                 event_type="agent.notice",
                 thread_id=child_identity.parent_thread_id,
-                branch_id=parent_turn["branch_id"],
                 turn_id=parent_turn["id"],
                 timestamp=timestamp,
                 payload={
@@ -1249,7 +1205,7 @@ class SqliteRuntimeStore:
             )
 
         target = self._connection.execute(
-            "SELECT default_branch_id FROM threads WHERE id = ?",
+            "SELECT 1 FROM threads WHERE id = ?",
             (target_thread_id,),
         ).fetchone()
         source = self._connection.execute(
@@ -1264,7 +1220,6 @@ class SqliteRuntimeStore:
             event = self._append_event(
                 event_type="agent.message_queued",
                 thread_id=target_thread_id,
-                branch_id=str(target["default_branch_id"]),
                 timestamp=timestamp,
                 payload={
                     "messageId": message_id,
@@ -1380,19 +1335,19 @@ class SqliteRuntimeStore:
 
     def context_messages(
         self,
-        branch_id: str,
+        thread_id: str,
         *,
         through_turn_id: str,
     ) -> list[tuple[str, str]]:
-        return context_messages(self._connection, branch_id, through_turn_id=through_turn_id)
+        return context_messages(self._connection, thread_id, through_turn_id=through_turn_id)
 
     def context_items(
         self,
-        branch_id: str,
+        thread_id: str,
         *,
         through_turn_id: str,
     ) -> list[ContextItem]:
-        return context_items(self._connection, branch_id, through_turn_id=through_turn_id)
+        return context_items(self._connection, thread_id, through_turn_id=through_turn_id)
 
     def read_history_slice(
         self,
@@ -1516,8 +1471,7 @@ class SqliteRuntimeStore:
             return self._append_event(
                 event_type="run.state_changed",
                 thread_id=run.thread_id,
-                branch_id=run.branch_id,
-                turn_id=run.turn_id,
+                    turn_id=run.turn_id,
                 run_id=run.id,
                 timestamp=timestamp,
                 payload={"status": "running"},
@@ -1568,7 +1522,7 @@ class SqliteRuntimeStore:
         if snapshot is None:
             snapshot, records = select_context_revision(
                 self._connection,
-                branch_id=run.branch_id,
+                thread_id=run.thread_id,
                 turn_id=run.turn_id,
                 run_id=run_id,
                 config=frame,
@@ -1744,7 +1698,6 @@ class SqliteRuntimeStore:
         event = self._append_event(
             event_type="model.input_prepared",
             thread_id=run.thread_id,
-            branch_id=run.branch_id,
             turn_id=run.turn_id,
             run_id=run.id,
             timestamp=timestamp,
@@ -1791,7 +1744,6 @@ class SqliteRuntimeStore:
             return self._append_event(
                 event_type="model.input_prepared",
                 thread_id=run.thread_id,
-                branch_id=run.branch_id,
                 turn_id=run.turn_id,
                 run_id=run.id,
                 timestamp=timestamp,
@@ -1881,7 +1833,6 @@ class SqliteRuntimeStore:
             return self._append_event(
                 event_type="model.response_finished",
                 thread_id=run.thread_id,
-                branch_id=run.branch_id,
                 turn_id=run.turn_id,
                 run_id=run.id,
                 timestamp=timestamp,
@@ -2167,7 +2118,6 @@ class SqliteRuntimeStore:
                 compacted_event = self._append_event(
                     event_type="context.compacted",
                     thread_id=run.thread_id,
-                    branch_id=run.branch_id,
                     turn_id=run.turn_id,
                     run_id=run.id,
                     timestamp=utc_now(),
@@ -2356,7 +2306,6 @@ class SqliteRuntimeStore:
         return self._append_event(
             event_type="item.completed",
             thread_id=str(row["thread_id"]),
-            branch_id=str(row["branch_id"]),
             turn_id=str(row["turn_id"]),
             run_id=str(row["run_id"]),
             item_id=item_id,
@@ -2418,7 +2367,6 @@ class SqliteRuntimeStore:
         event = self._append_event(
             event_type="item.started",
             thread_id=run.thread_id,
-            branch_id=run.branch_id,
             turn_id=run.turn_id,
             run_id=run.id,
             item_id=item_id,
@@ -2500,7 +2448,6 @@ class SqliteRuntimeStore:
         return self._append_event(
             event_type="model.response_finished",
             thread_id=run.thread_id,
-            branch_id=run.branch_id,
             turn_id=run.turn_id,
             run_id=run.id,
             timestamp=timestamp,
@@ -2557,7 +2504,6 @@ class SqliteRuntimeStore:
             event = self._append_event(
                 event_type="item.started",
                 thread_id=run.thread_id,
-                branch_id=run.branch_id,
                 turn_id=run.turn_id,
                 run_id=run.id,
                 item_id=item_id,
@@ -2691,7 +2637,6 @@ class SqliteRuntimeStore:
             return self._append_event(
                 event_type="run.steered",
                 thread_id=run.thread_id,
-                branch_id=run.branch_id,
                 turn_id=run.turn_id,
                 run_id=run_id,
                 item_id=item_id,
@@ -2737,7 +2682,6 @@ class SqliteRuntimeStore:
                 self._append_event(
                     event_type="item.completed",
                     thread_id=run.thread_id,
-                    branch_id=run.branch_id,
                     turn_id=run.turn_id,
                     run_id=run_id,
                     item_id=str(row["id"]),
@@ -2763,7 +2707,6 @@ class SqliteRuntimeStore:
             return self._append_event(
                 event_type="item.delta",
                 thread_id=location["thread_id"],
-                branch_id=location["branch_id"],
                 turn_id=location["turn_id"],
                 run_id=location["run_id"],
                 item_id=item_id,
@@ -2818,7 +2761,6 @@ class SqliteRuntimeStore:
             return self._append_event(
                 event_type="item.completed",
                 thread_id=location["thread_id"],
-                branch_id=location["branch_id"],
                 turn_id=location["turn_id"],
                 run_id=location["run_id"],
                 item_id=item_id,
@@ -2886,7 +2828,6 @@ class SqliteRuntimeStore:
             event = self._append_event(
                 event_type="item.started",
                 thread_id=run.thread_id,
-                branch_id=run.branch_id,
                 turn_id=run.turn_id,
                 run_id=run.id,
                 item_id=item_id,
@@ -2990,7 +2931,6 @@ class SqliteRuntimeStore:
             call_event = self._append_event(
                 event_type="item.completed",
                 thread_id=row["thread_id"],
-                branch_id=row["branch_id"],
                 turn_id=row["turn_id"],
                 run_id=row["run_id"],
                 item_id=tool_call_item_id,
@@ -3000,7 +2940,6 @@ class SqliteRuntimeStore:
             result_event = self._append_event(
                 event_type="item.completed",
                 thread_id=row["thread_id"],
-                branch_id=row["branch_id"],
                 turn_id=row["turn_id"],
                 run_id=row["run_id"],
                 item_id=result_item_id,
@@ -3021,7 +2960,6 @@ class SqliteRuntimeStore:
                     schema_version=result_event.schema_version,
                     type="file.change_recorded",
                     thread_id=str(row["thread_id"]),
-                    branch_id=str(row["branch_id"]),
                     turn_id=str(row["turn_id"]),
                     run_id=str(row["run_id"]),
                     item_id=tool_call_item_id,
@@ -3051,7 +2989,6 @@ class SqliteRuntimeStore:
                 event = self._append_event(
                     event_type="file.change_recorded",
                     thread_id=row["thread_id"],
-                    branch_id=row["branch_id"],
                     turn_id=row["turn_id"],
                     run_id=row["run_id"],
                     item_id=tool_call_item_id,
@@ -3151,7 +3088,6 @@ class SqliteRuntimeStore:
                     self._append_event(
                         event_type="item.completed",
                         thread_id=run.thread_id,
-                        branch_id=run.branch_id,
                         turn_id=run.turn_id,
                         run_id=run.id,
                         item_id=item_id,
@@ -3232,7 +3168,6 @@ class SqliteRuntimeStore:
                         self._append_event(
                             event_type="item.completed",
                             thread_id=run.thread_id,
-                            branch_id=run.branch_id,
                             turn_id=run.turn_id,
                             run_id=run.id,
                             item_id=result_item_id,
@@ -3267,7 +3202,6 @@ class SqliteRuntimeStore:
                         self._append_event(
                             event_type="model.response_finished",
                             thread_id=run.thread_id,
-                            branch_id=run.branch_id,
                             turn_id=run.turn_id,
                             run_id=run.id,
                             timestamp=timestamp,
@@ -3306,7 +3240,6 @@ class SqliteRuntimeStore:
                 self._append_event(
                     event_type="run.settled",
                     thread_id=run.thread_id,
-                    branch_id=run.branch_id,
                     turn_id=run.turn_id,
                     run_id=run.id,
                     timestamp=timestamp,
@@ -3369,7 +3302,6 @@ class SqliteRuntimeStore:
         *,
         event_type: str,
         thread_id: str | None = None,
-        branch_id: str | None = None,
         turn_id: str | None = None,
         run_id: str | None = None,
         item_id: str | None = None,
@@ -3380,7 +3312,6 @@ class SqliteRuntimeStore:
             self._connection,
             event_type=event_type,
             thread_id=thread_id,
-            branch_id=branch_id,
             turn_id=turn_id,
             run_id=run_id,
             item_id=item_id,

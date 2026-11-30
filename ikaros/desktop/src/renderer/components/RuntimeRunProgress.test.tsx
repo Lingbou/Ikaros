@@ -7,7 +7,7 @@ import { RuntimeRunProgress } from "./RuntimeRunProgress";
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 const turn: Turn = {
-  id: "turn", branchId: "branch", runId: "run", status: "queued", events: [],
+  id: "turn", runId: "run", status: "queued", events: [],
   runProgress: {
     queuedAt: "2026-09-07T00:00:00Z", startedAt: null, settledAt: null,
     modelCalls: 0,

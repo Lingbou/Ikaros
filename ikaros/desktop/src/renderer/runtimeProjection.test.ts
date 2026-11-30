@@ -19,7 +19,6 @@ import {
 const summary: RuntimeThreadSummary = {
   id: "thread-1",
   title: "Runtime chat",
-  defaultBranchId: "branch-1",
   workspace: null,
   createdAt: "2026-08-11T12:00:00.000Z",
   updatedAt: "2026-08-11T12:00:00.000Z",
@@ -36,7 +35,6 @@ function threadSnapshotEvent(
     schemaVersion: RUNTIME_JOURNAL_EVENT_SCHEMA_VERSION,
     type,
     threadId: thread.id,
-    branchId: thread.defaultBranchId,
     turnId: null,
     runId: null,
     itemId: null,
@@ -48,9 +46,8 @@ function threadSnapshotEvent(
 describe("Runtime Thread lifecycle projection", () => {
   it("renames in place, removes archived Threads, and restores unarchived Threads", () => {
     const initial = projectRuntimeThreads([summary]);
-    initial[0]?.branches[0]?.turns.push({
+    initial[0]?.turns.push({
       id: "turn-preserved",
-      branchId: summary.defaultBranchId,
       runId: "run-preserved",
       status: "completed",
       events: [],
@@ -65,7 +62,7 @@ describe("Runtime Thread lifecycle projection", () => {
       threadSnapshotEvent(2, "thread.renamed", renamed),
     );
     expect(afterRename[0]).toMatchObject({ title: "Renamed" });
-    expect(afterRename[0]?.branches[0]?.turns).toHaveLength(1);
+    expect(afterRename[0]?.turns).toHaveLength(1);
 
     const archived = {
       ...renamed,
@@ -140,7 +137,6 @@ describe("Runtime workspace projection", () => {
       {
         id: "turn-history",
         threadId: summary.id,
-        branchId: summary.defaultBranchId,
         ordinal: 1,
         status: "completed",
         createdAt: summary.createdAt,
@@ -190,7 +186,7 @@ describe("Runtime workspace projection", () => {
       },
     ];
 
-    expect(projectRuntimeThreadHistory(summary, turns).branches[0]?.turns).toEqual([
+    expect(projectRuntimeThreadHistory(summary, turns).turns).toEqual([
       expect.objectContaining({
         id: "turn-history",
         runId: "run-history",
@@ -217,7 +213,6 @@ function event(
     schemaVersion: RUNTIME_JOURNAL_EVENT_SCHEMA_VERSION,
     type,
     threadId: summary.id,
-    branchId: summary.defaultBranchId,
     turnId,
     runId,
     itemId,
@@ -440,7 +435,6 @@ describe("Runtime event projection", () => {
     const history = projectRuntimeThreadHistory(summary, [{
       id: "turn-outcome",
       threadId: summary.id,
-      branchId: summary.defaultBranchId,
       ordinal: 1,
       status,
       createdAt: summary.createdAt,
@@ -459,8 +453,8 @@ describe("Runtime event projection", () => {
         items: [],
       }],
     }]);
-    expect(live[0]?.branches[0]?.turns).toEqual(history.branches[0]?.turns);
-    expect(history.branches[0]?.turns[0]).toMatchObject({
+    expect(live[0]?.turns).toEqual(history.turns);
+    expect(history.turns[0]).toMatchObject({
       status: projectedStatus,
       reasonCode,
       events: [],
@@ -491,7 +485,7 @@ describe("Runtime event projection", () => {
       event(6, "run.settled", "turn-outcome", "run-outcome", null, { status: "failed", reasonCode: "runtime_interrupted", createdAt: summary.createdAt, modelCalls: 0, providerId: "scripted", modelId: "scripted-v1" }),
     ];
     const [thread] = replayRuntimeEvents(projectRuntimeThreads([summary]), events);
-    const turn = thread.branches[0]?.turns[0];
+    const turn = thread.turns[0];
     expect(turn).toMatchObject({ status: "failed", reasonCode: "runtime_interrupted" });
     expect(turn?.events).toEqual([
       expect.objectContaining({ id: "call-success", status: "success" }),
@@ -502,7 +496,6 @@ describe("Runtime event projection", () => {
     const history = projectRuntimeThreadHistory(summary, [{
       id: "turn-outcome",
       threadId: summary.id,
-      branchId: summary.defaultBranchId,
       ordinal: 1,
       status: "failed",
       createdAt: summary.createdAt,
@@ -524,7 +517,7 @@ describe("Runtime event projection", () => {
         })),
       }],
     }]);
-    expect(history.branches[0]?.turns).toEqual(thread.branches[0]?.turns);
+    expect(history.turns).toEqual(thread.turns);
   });
 
   it("does not create conversation content from standalone model audit events", () => {
@@ -592,7 +585,7 @@ describe("Runtime event projection", () => {
     ];
 
     const [thread] = replayRuntimeEvents(projectRuntimeThreads([summary]), events);
-    const turns = thread.branches[0]?.turns;
+    const turns = thread.turns;
 
     expect(turns).toHaveLength(4);
     expect(turns?.[0]).toMatchObject({
@@ -730,7 +723,7 @@ describe("Runtime event projection", () => {
 
     const once = replayRuntimeEvents(projectRuntimeThreads([summary]), events);
     const twice = replayRuntimeEvents(once, events);
-    const projected = twice[0]?.branches[0]?.turns[0]?.events;
+    const projected = twice[0]?.turns[0]?.events;
 
     expect(projected).toHaveLength(7);
     expect(projected?.[1]).toMatchObject({
@@ -803,7 +796,7 @@ describe("Runtime event projection", () => {
     ];
 
     const [thread] = replayRuntimeEvents(projectRuntimeThreads([summary]), events);
-    expect(thread.branches[0]?.turns[0]?.events[0]).toMatchObject({
+    expect(thread.turns[0]?.events[0]).toMatchObject({
       type: "tool_result",
       output: "done\n",
       details: {
@@ -912,7 +905,7 @@ describe("Runtime event projection", () => {
 
     const once = replayRuntimeEvents(projectRuntimeThreads([summary]), events);
     const twice = replayRuntimeEvents(once, events);
-    const projected = twice[0]?.branches[0]?.turns[0]?.events;
+    const projected = twice[0]?.turns[0]?.events;
 
     expect(projected).toHaveLength(6);
     expect(projected?.[0]).toMatchObject({
@@ -1053,7 +1046,7 @@ describe("Runtime event projection", () => {
 
     const once = replayRuntimeEvents(projectRuntimeThreads([summary]), events);
     const twice = replayRuntimeEvents(once, events);
-    const projected = twice[0]?.branches[0]?.turns[0]?.events;
+    const projected = twice[0]?.turns[0]?.events;
 
     expect(projected).toHaveLength(6);
     expect(projected?.[0]).toMatchObject({
@@ -1189,7 +1182,7 @@ describe("Runtime event projection", () => {
 
     const once = replayRuntimeEvents(projectRuntimeThreads([summary]), events);
     const twice = replayRuntimeEvents(once, events);
-    const projected = twice[0]?.branches[0]?.turns[0]?.events;
+    const projected = twice[0]?.turns[0]?.events;
 
     expect(projected).toHaveLength(6);
     expect(projected?.[0]).toMatchObject({
@@ -1311,7 +1304,7 @@ describe("Runtime event projection", () => {
 
     const once = replayRuntimeEvents(projectRuntimeThreads([summary]), events);
     const twice = replayRuntimeEvents(once, events);
-    const projected = twice[0]?.branches[0]?.turns[0]?.events;
+    const projected = twice[0]?.turns[0]?.events;
 
     expect(projected).toHaveLength(4);
     expect(projected?.[0]).toMatchObject({
@@ -1398,7 +1391,7 @@ describe("Runtime event projection", () => {
       [...calls, ...completed.slice(0, 2)],
     );
     expect(
-      afterFirstResult[0]?.branches[0]?.turns[0]?.events.map((projected) => projected.id),
+      afterFirstResult[0]?.turns[0]?.events.map((projected) => projected.id),
     ).toEqual([
       "call-read-one",
       "result-read-1",
@@ -1408,7 +1401,7 @@ describe("Runtime event projection", () => {
 
     const once = replayRuntimeEvents(projectRuntimeThreads([summary]), [...calls, ...completed]);
     const twice = replayRuntimeEvents(once, [...calls, ...completed]);
-    const projected = twice[0]?.branches[0]?.turns[0]?.events;
+    const projected = twice[0]?.turns[0]?.events;
 
     expect(projected?.map((item) => item.id)).toEqual([
       "call-read-one",
@@ -1459,9 +1452,9 @@ describe("Runtime execution progress projection", () => {
     ];
     const live = replayRuntimeEvents(projectRuntimeThreads([summary]), events)[0]!;
     const expected = { queuedAt, startedAt, settledAt, modelCalls: 2 };
-    expect(live.branches[0]?.turns[0]?.runProgress).toEqual(expected);
+    expect(live.turns[0]?.runProgress).toEqual(expected);
     const history = projectRuntimeThreadHistory(summary, [{
-      id: user.turnId, threadId: summary.id, branchId: summary.defaultBranchId, ordinal: 1,
+      id: user.turnId, threadId: summary.id, ordinal: 1,
       status: "completed", createdAt: queuedAt, updatedAt: settledAt,
       runs: [{
         id: user.runId, turnId: user.turnId, providerId: "test", modelId: "test",
@@ -1470,7 +1463,7 @@ describe("Runtime execution progress projection", () => {
         items: [user, assistant],
       }],
     }]);
-    expect(history.branches[0]?.turns[0]?.runProgress).toEqual(expected);
+    expect(history.turns[0]?.runProgress).toEqual(expected);
   });
 
   it("shows context compaction while the next model input is being prepared", () => {
@@ -1495,7 +1488,7 @@ describe("Runtime execution progress projection", () => {
         contextRevision: {},
       }),
     ]);
-    expect(projected[0]?.branches[0]?.turns[0]?.runProgress).toMatchObject({
+    expect(projected[0]?.turns[0]?.runProgress).toMatchObject({
       compactions: 1,
       compacting: true,
     });
@@ -1503,7 +1496,7 @@ describe("Runtime execution progress projection", () => {
     projected = replayRuntimeEvents(projected, [
       event(5, "model.input_prepared", user.turnId, user.runId, null, { stepOrdinal: 2 }),
     ]);
-    expect(projected[0]?.branches[0]?.turns[0]?.runProgress).toMatchObject({
+    expect(projected[0]?.turns[0]?.runProgress).toMatchObject({
       compactions: 1,
       compacting: false,
     });
@@ -1516,7 +1509,7 @@ describe("Runtime Turn model selection", () => {
     function historyTurn(ordinal: number, modelId: string): RuntimeTurnHistory {
       const turnId = `turn-${ordinal}`;
       return {
-        id: turnId, threadId: summary.id, branchId: summary.defaultBranchId, ordinal,
+        id: turnId, threadId: summary.id, ordinal,
         status: "completed", createdAt: summary.createdAt, updatedAt: summary.updatedAt,
         runs: [{
           id: `run-${ordinal}`, turnId, providerId: "provider", modelId,
@@ -1530,7 +1523,7 @@ describe("Runtime Turn model selection", () => {
     const later = historyTurn(2, "superseded-model");
     later.runs.push({ ...later.runs[0]!, id: "latest-run", modelId: "latest-model" });
     const projected = projectRuntimeThreadHistory(summary, [later, earlier]);
-    expect(projected.branches[0]?.turns.map(({ id, runId, modelSelection }) => ({
+    expect(projected.turns.map(({ id, runId, modelSelection }) => ({
       id, runId, modelSelection,
     }))).toEqual([
       { id: "turn-1", runId: "run-1", modelSelection: { providerId: "provider", modelId: "older-model" } },
@@ -1567,11 +1560,11 @@ describe("Runtime Turn model selection", () => {
     let projected = initial;
     for (const update of laterEvents) {
       projected = replayRuntimeEvents(projected, [update]);
-      expect(projected[0]?.branches[0]?.turns.map((turn) => turn.modelSelection)).toEqual([
+      expect(projected[0]?.turns.map((turn) => turn.modelSelection)).toEqual([
         olderSelection, latestSelection,
       ]);
     }
-    expect(projected[0]?.branches[0]?.turns[1]?.events).toContainEqual(
+    expect(projected[0]?.turns[1]?.events).toContainEqual(
       expect.objectContaining({ id: "assistant", content: "Done" }),
     );
   });
@@ -1625,7 +1618,7 @@ describe("Runtime Turn model selection", () => {
       }),
     ]);
 
-    const events = thread?.branches[0]?.turns[0]?.events;
+    const events = thread?.turns[0]?.events;
     expect(events).toHaveLength(3);
     expect(events?.[1]).toMatchObject({
       type: "tool_result",
@@ -1760,7 +1753,7 @@ describe("Agent completion notices", () => {
       }),
     ]);
 
-    const projected = thread?.branches[0]?.turns[0]?.events ?? [];
+    const projected = thread?.turns[0]?.events ?? [];
     expect(projected.filter((item) => item.type === "tool_call")).toMatchObject([
       { toolName: "list_agents", label: { source: "app", kind: "tool.listAgents" } },
       { toolName: "interrupt_agent", label: { source: "app", kind: "tool.interruptAgent" } },
@@ -1812,7 +1805,6 @@ describe("Agent completion notices", () => {
         schemaVersion: RUNTIME_JOURNAL_EVENT_SCHEMA_VERSION,
         type: "agent.notice",
         threadId: summary.id,
-        branchId: summary.defaultBranchId,
         turnId: "turn-parent",
         runId: null,
         itemId: null,
@@ -1829,7 +1821,7 @@ describe("Agent completion notices", () => {
       },
     ]);
 
-    const turns = projected[0]?.branches[0]?.turns ?? [];
+    const turns = projected[0]?.turns ?? [];
     expect(turns).toHaveLength(1);
     expect(turns[0]?.events).toContainEqual(
       expect.objectContaining({

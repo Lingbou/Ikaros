@@ -227,7 +227,6 @@ export interface RuntimeRunProgress {
 
 export interface Turn {
   id: string;
-  branchId: string;
   runId?: string;
   status: TurnStatus;
   reasonCode?: string | null;
@@ -236,19 +235,12 @@ export interface Turn {
   events: AgentEvent[];
 }
 
-interface Branch {
-  id: string;
-  threadId: string;
-  turns: Turn[];
-  createdAt: string;
-}
-
 export interface Thread {
   id: string;
   projectId: string | null;
   title: string;
-  activeBranchId: string;
-  branches: Branch[];
+  turns: Turn[];
+  createdAt: string;
   updatedAt: string;
 }
 
@@ -280,12 +272,8 @@ export function standaloneThreads(threads: Thread[]) {
     .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
 }
 
-export function activeBranch(thread: Thread | undefined) {
-  return thread?.branches.find((branch) => branch.id === thread.activeBranchId);
-}
-
 export function flattenEvents(thread: Thread | undefined) {
-  return activeBranch(thread)?.turns.flatMap((turn) => turn.events) ?? [];
+  return thread?.turns.flatMap((turn) => turn.events) ?? [];
 }
 
 export function updateThread(

@@ -42,7 +42,6 @@ const testRuntimeModule = "tests.fakes.test_server_runner";
 interface ThreadSummary {
   id: string;
   title: string | null;
-  defaultBranchId: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -81,7 +80,6 @@ function journalEvent(seq: number): RuntimeJournalEvent {
     schemaVersion: RUNTIME_JOURNAL_EVENT_SCHEMA_VERSION,
     type: "thread.renamed",
     threadId: "thread-test",
-    branchId: "branch-test",
     turnId: null,
     runId: null,
     itemId: null,
@@ -90,7 +88,6 @@ function journalEvent(seq: number): RuntimeJournalEvent {
       thread: {
         id: "thread-test",
         title: "Renamed thread",
-        defaultBranchId: "branch-test",
         workspace: null,
         createdAt: timestamp,
         updatedAt: timestamp,
@@ -104,7 +101,6 @@ function catalogThread(id: string) {
   return {
     id,
     title: id,
-    defaultBranchId: `branch-${id}`,
     workspace: null,
     createdAt: "2026-08-14T00:00:00.000Z",
     updatedAt: "2026-08-14T00:00:00.000Z",
@@ -118,7 +114,6 @@ function historyTurn(ordinal: number): RuntimeTurnHistory {
   return {
     id: turnId,
     threadId: "thread-1",
-    branchId: "branch-1",
     ordinal,
     status: "completed",
     createdAt: "2026-08-14T00:00:00.000Z",
@@ -232,7 +227,6 @@ describe("RuntimeHost integration", () => {
       ...journalEvent(2),
       type: "thread.archived" as const,
       threadId: archivedThread.id,
-      branchId: archivedThread.defaultBranchId,
       timestamp: archivedThread.updatedAt,
       payload: { thread: archivedThread },
     };
@@ -568,14 +562,13 @@ describe("RuntimeHost integration", () => {
           event: { seq: number; type: string };
         }>("thread.create", { title: "Desktop-owned connection" });
         expect(created.thread.title).toBe("Desktop-owned connection");
-        expect(created.thread.defaultBranchId).toMatch(/^branch_/);
+        expect(created.thread.id).toMatch(/^thread_/);
         expect(created.event).toEqual(
           expect.objectContaining({ seq: 1, type: "thread.created" })
         );
 
         const firstTurn = await firstHost.request<{ runId: string }>("turn.start", {
           threadId: created.thread.id,
-          branchId: created.thread.defaultBranchId,
           content: "desktop alpha",
           providerId: "scripted",
           modelId: "scripted-v1"
@@ -602,14 +595,12 @@ describe("RuntimeHost integration", () => {
         });
         const history = await firstHost.request<RuntimeTurnListPage>("turn.list", {
           threadId: created.thread.id,
-          branchId: created.thread.defaultBranchId,
           limit: 10
         });
         expect(metadata.thread).toEqual(
           expect.objectContaining({
             id: created.thread.id,
             title: created.thread.title,
-            defaultBranchId: created.thread.defaultBranchId,
             workspace: expect.objectContaining({ kind: "managed" }),
             createdAt: created.thread.createdAt
           })
@@ -621,7 +612,6 @@ describe("RuntimeHost integration", () => {
             turns: [
               expect.objectContaining({
                 threadId: created.thread.id,
-                branchId: created.thread.defaultBranchId,
                 runs: [
                   expect.objectContaining({
                     id: firstTurn.runId,
@@ -899,7 +889,6 @@ describe("RuntimeHost integration", () => {
       });
       const started = await host.request<{ runId: string }>("turn.start", {
         threadId: created.thread.id,
-        branchId: created.thread.defaultBranchId,
         content: `reconnect-${"x".repeat(1200)}`,
         providerId: "scripted",
         modelId: "scripted-v1"
@@ -1037,14 +1026,12 @@ describe("RuntimeHost integration", () => {
       });
       const running = await host.request<{ runId: string }>("turn.start", {
         threadId: created.thread.id,
-        branchId: created.thread.defaultBranchId,
         content: `crash-${"x".repeat(1200)}`,
         providerId: "scripted",
         modelId: "scripted-v1"
       });
       const queued = await host.request<{ runId: string }>("turn.start", {
         threadId: created.thread.id,
-        branchId: created.thread.defaultBranchId,
         content: "resume queued",
         providerId: "scripted",
         modelId: "scripted-v1"
@@ -1121,7 +1108,6 @@ describe("RuntimeHost integration", () => {
       });
       const active = await host.request<{ runId: string }>("turn.start", {
         threadId: created.thread.id,
-        branchId: created.thread.defaultBranchId,
         content: `shutdown-active-${"x".repeat(4_000)}`,
         providerId: "scripted",
         modelId: "scripted-v1",
@@ -1138,7 +1124,6 @@ describe("RuntimeHost integration", () => {
       );
       const queued = await host.request<{ runId: string }>("turn.start", {
         threadId: created.thread.id,
-        branchId: created.thread.defaultBranchId,
         content: "shutdown-queued",
         providerId: "scripted",
         modelId: "scripted-v1",

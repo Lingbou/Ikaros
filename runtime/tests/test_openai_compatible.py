@@ -1277,7 +1277,6 @@ async def test_partial_stream_failure_persists_early_response_metadata_without_s
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="Preserve partial response metadata",
             provider_id="custom",
             model_id="model",
@@ -1348,7 +1347,6 @@ async def test_stream_cancellation_persists_early_response_metadata_without_secr
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="Preserve cancelled response metadata",
             provider_id="custom",
             model_id="model",

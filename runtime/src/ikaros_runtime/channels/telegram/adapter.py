@@ -386,15 +386,13 @@ class TelegramChannel:
         if not isinstance(thread, dict):
             raise RuntimeError("thread.create returned no Thread")
         thread_id = thread.get("id")
-        branch_id = thread.get("defaultBranchId")
-        if not isinstance(thread_id, str) or not isinstance(branch_id, str):
+        if not isinstance(thread_id, str):
             raise RuntimeError("thread.create returned an invalid Thread")
         return self._channel_store.upsert_binding(
             channel_id=CHANNEL_ID,
             account_id=identity.id,
             chat_id=message.chat.id,
             thread_id=thread_id,
-            branch_id=branch_id,
             owner_user_id=message.sender.id if message.sender is not None else None,
             owner_username=message.sender.username if message.sender is not None else None,
         )
@@ -481,8 +479,7 @@ class TelegramChannel:
             await self._reply(message.chat.id, "新建会话失败。")
             return
         thread_id = thread.get("id")
-        branch_id = thread.get("defaultBranchId")
-        if not isinstance(thread_id, str) or not isinstance(branch_id, str):
+        if not isinstance(thread_id, str):
             await self._reply(message.chat.id, "新建会话失败。")
             return
         self._channel_store.upsert_binding(
@@ -490,7 +487,6 @@ class TelegramChannel:
             account_id=identity.id,
             chat_id=message.chat.id,
             thread_id=thread_id,
-            branch_id=branch_id,
             owner_user_id=binding.owner_user_id,
             owner_username=binding.owner_username,
         )
@@ -553,7 +549,6 @@ class TelegramChannel:
             outcome = self._turns.start_turn(
                 {
                     "threadId": binding.thread_id,
-                    "branchId": binding.branch_id,
                     "content": message.text.strip(),
                     "providerId": config.default_provider_id,
                     "modelId": config.default_model_id,

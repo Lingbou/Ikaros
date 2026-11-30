@@ -212,7 +212,6 @@ async def test_agent_persists_captured_change_atomically_and_rebuilds_without_re
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="Update target",
             provider_id="custom",
             model_id="model",
@@ -293,7 +292,6 @@ async def test_private_capture_protects_existing_secret_even_if_tool_output_does
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="Replace",
             provider_id="custom",
             model_id="model",
@@ -325,7 +323,6 @@ def _running_call(
     prepared = prepare_turn(
         store,
         thread_id=thread.id,
-        branch_id=thread.default_branch_id,
         content="Change",
         provider_id="custom",
         model_id="model",
@@ -515,7 +512,6 @@ async def test_redacted_tool_output_keeps_safe_capture_path_for_rebuild(tmp_path
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="Write",
             provider_id="custom",
             model_id="model",

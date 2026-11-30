@@ -203,7 +203,6 @@ async def test_memory_correction_does_not_change_a_frozen_tool_loop(
         prepared = prepare_turn(
             state_store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="Use the alpha preference and run the command",
             provider_id="memory-provider",
             model_id="memory-model",
@@ -287,7 +286,6 @@ async def test_memory_forget_between_tool_steps_stops_without_switching_revision
         prepared = prepare_turn(
             state_store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="Use the beta preference and run the command",
             provider_id="memory-provider",
             model_id="memory-model",
@@ -352,7 +350,6 @@ async def test_memory_forget_while_prepared_event_is_published_blocks_provider_s
         prepared = prepare_turn(
             state_store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="Use the gamma preference",
             provider_id="memory-provider",
             model_id="memory-model",
@@ -411,7 +408,6 @@ async def test_large_memory_selection_keeps_user_input_and_failure_history_usabl
             old = prepare_turn(
                 state_store,
                 thread_id=thread.id,
-                branch_id=thread.default_branch_id,
                 content="old request " + "x" * 36000,
                 provider_id="memory-provider",
                 model_id="memory-model",
@@ -421,7 +417,6 @@ async def test_large_memory_selection_keeps_user_input_and_failure_history_usabl
         prepared = prepare_turn(
             state_store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="Use alpha preferences and answer briefly",
             provider_id="memory-provider",
             model_id="memory-model",
@@ -495,7 +490,6 @@ async def test_window_budget_admits_later_small_memories_with_exact_omission_rea
         prepared = prepare_turn(
             state_store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="Use key preferences. " + "z" * 5000,
             provider_id="memory-provider",
             model_id="memory-model",

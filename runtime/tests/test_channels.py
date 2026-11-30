@@ -62,7 +62,6 @@ class _FakeThreads:
             result={
                 "thread": {
                     "id": f"thread_{index}",
-                    "defaultBranchId": f"branch_{index}",
                 },
                 "event": {},
             }
@@ -86,7 +85,6 @@ class _FakeTurns:
                 "turnId": f"turn_{index}",
                 "runId": f"run_{index}",
                 "threadId": params["threadId"],
-                "branchId": params["branchId"],
             }
         )
 
@@ -233,7 +231,6 @@ async def test_non_owner_private_message_is_ignored(tmp_path: Path) -> None:
         account_id="bot-1",
         chat_id="chat-1",
         thread_id="thread-existing",
-        branch_id="branch-existing",
         owner_user_id="user-1",
         owner_username="alice",
     )
@@ -320,7 +317,6 @@ async def test_completed_run_enqueues_final_answer(tmp_path: Path) -> None:
             schema_version=10,
             type="item.completed",
             thread_id="thread_1",
-            branch_id="branch_1",
             turn_id="turn_1",
             run_id="run_1",
             item_id="item-1",
@@ -341,7 +337,6 @@ async def test_completed_run_enqueues_final_answer(tmp_path: Path) -> None:
             schema_version=10,
             type="run.settled",
             thread_id="thread_1",
-            branch_id="branch_1",
             turn_id="turn_1",
             run_id="run_1",
             item_id=None,

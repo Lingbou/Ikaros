@@ -19,7 +19,6 @@ async def test_history_read_returns_settled_items_around_target(tmp_path: Path) 
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="remember the exact request",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -61,7 +60,6 @@ async def test_history_read_rejects_cross_thread_and_invalid_limits(tmp_path: Pa
         prepared = prepare_turn(
             store,
             thread_id=first.id,
-            branch_id=first.default_branch_id,
             content="private history",
             provider_id="scripted",
             model_id="scripted-v1",

@@ -64,7 +64,7 @@ def read_settled_thread_items_after(
     after: SettledThreadItemCursor | None,
     limit: int,
 ) -> tuple[SettledThreadItem, ...]:
-    """Read settled conversation Items after *after* on the default branch.
+    """Read settled conversation Items after *after* in one Thread.
 
     Only completed user/assistant messages are returned: they are the Items
     a durable Memory source may reference, and their ordering key (turn
@@ -99,7 +99,6 @@ def read_settled_thread_items_after(
         FROM items i
         JOIN turns t ON t.id = i.turn_id
         JOIN runs r ON r.id = i.run_id
-        JOIN threads th ON th.id = t.thread_id AND th.default_branch_id = t.branch_id
         WHERE t.thread_id = ?
           AND i.kind = 'message'
           AND i.role IN ('user', 'assistant')
@@ -137,7 +136,7 @@ def read_history_slice(
 ) -> dict[str, Any]:
     """Return a bounded chronological slice around *item_id* in one thread.
 
-    The thread and branch are resolved from the target Item, so callers cannot
+    The Thread is resolved from the target Item, so callers cannot
     use a valid Item ID to read another thread.  Only settled/context-eligible
     records are exposed; an in-flight Tool Result is never presented as a final
     fact.  This function is read-only and intentionally returns a JSON-shaped
@@ -147,7 +146,7 @@ def read_history_slice(
     target = connection.execute(
         """
         SELECT i.id, i.turn_id, i.run_id, i.kind, i.role, i.status, i.content,
-               i.data_json, i.ordinal AS item_ordinal, t.branch_id, t.ordinal AS turn_ordinal,
+               i.data_json, i.ordinal AS item_ordinal, t.ordinal AS turn_ordinal,
                r.created_at AS run_created_at
         FROM items i
         JOIN turns t ON t.id = i.turn_id
@@ -168,7 +167,7 @@ def read_history_slice(
         FROM items i
         JOIN turns t ON t.id = i.turn_id
         JOIN runs r ON r.id = i.run_id
-        WHERE t.thread_id = ? AND t.branch_id = ?
+        WHERE t.thread_id = ?
           AND i.status IN ('completed', 'failed', 'cancelled')
           AND (
               (i.kind = 'message' AND i.role IN ('user', 'assistant'))
@@ -177,7 +176,7 @@ def read_history_slice(
         ORDER BY t.ordinal ASC, r.created_at ASC, r.id ASC, i.ordinal ASC, i.id ASC
         LIMIT ?
         """,
-        (thread_id, target["branch_id"], MAX_HISTORY_READ_ITEMS * 32),
+        (thread_id, MAX_HISTORY_READ_ITEMS * 32),
     ).fetchall()
     records = [_record(row) for row in rows]
     target_index = next((index for index, row in enumerate(records) if row["id"] == item_id), None)

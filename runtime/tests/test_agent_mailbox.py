@@ -101,7 +101,6 @@ def test_followup_mailbox_consumption_rolls_back_with_turn_creation(tmp_path: Pa
         with pytest.raises(RuntimeError, match="mailbox message is invalid"):
             store.prepare_turn(
                 thread_id=target.id,
-                branch_id=target.default_branch_id,
                 content="follow-up",
                 run_config_template=run_config_template("scripted", "scripted-v1"),
                 client_request_id="followup-request-rollback",

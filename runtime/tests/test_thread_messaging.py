@@ -167,7 +167,6 @@ def _running_run(
     )
     prepared = store.prepare_turn(
         thread_id=thread.id,
-        branch_id=thread.default_branch_id,
         content="parent task",
         run_config_template=run_config_template("scripted", "scripted-v1", tools=tools),
         user_item_data=data,
@@ -176,10 +175,9 @@ def _running_run(
     return thread.id, prepared.run_id
 
 
-def _turns(store: SqliteRuntimeStore, thread_id: str, branch_id: str) -> int:
+def _turns(store: SqliteRuntimeStore, thread_id: str) -> int:
     page = store.list_turn_page(
         thread_id=thread_id,
-        branch_id=branch_id,
         cursor=None,
         limit=50,
     )
@@ -423,7 +421,7 @@ async def test_thread_send_hands_the_run_to_the_scheduler_and_replays_idempotent
         )
         assert store.thread_send_hop(run_id) == 1
         assert any(event.run_id == run_id for event in events)
-        assert _turns(store, target.id, target.default_branch_id) == 1
+        assert _turns(store, target.id) == 1
 
         replay = await tool.execute(
             call,
@@ -433,7 +431,7 @@ async def test_thread_send_hands_the_run_to_the_scheduler_and_replays_idempotent
         assert replay.ok
         assert json.loads(replay.output)["runId"] == run_id
         assert scheduler.enqueued == [run_id]
-        assert _turns(store, target.id, target.default_branch_id) == 1
+        assert _turns(store, target.id) == 1
     finally:
         store.close()
 
@@ -472,7 +470,6 @@ async def test_thread_send_rejects_a_busy_target_thread(tmp_path: Path) -> None:
         target, _event = store.create_thread("Busy target")
         busy_run = store.prepare_turn(
             thread_id=target.id,
-            branch_id=target.default_branch_id,
             content="already running",
             run_config_template=run_config_template("scripted", "scripted-v1"),
         )
@@ -491,7 +488,7 @@ async def test_thread_send_rejects_a_busy_target_thread(tmp_path: Path) -> None:
         assert result.details["errorCode"] == "thread_busy"
         assert scheduler.enqueued == []
         assert store.run_status(busy_run.run_id) == "queued"
-        assert _turns(store, target.id, target.default_branch_id) == 1
+        assert _turns(store, target.id) == 1
     finally:
         store.close()
 
@@ -515,7 +512,7 @@ async def test_thread_send_requires_an_unarchived_target(tmp_path: Path) -> None
         )
         assert not archived.ok
         assert archived.details["errorCode"] == "thread_archived"
-        assert _turns(store, target.id, target.default_branch_id) == 0
+        assert _turns(store, target.id) == 0
 
         restore = ThreadArchiveTool(service)
         unarchived = await restore.execute(
@@ -538,7 +535,7 @@ async def test_thread_send_requires_an_unarchived_target(tmp_path: Path) -> None
             context=_context(parent_run),
         )
         assert delivered.ok
-        assert _turns(store, target.id, target.default_branch_id) == 1
+        assert _turns(store, target.id) == 1
     finally:
         store.close()
 
@@ -568,7 +565,7 @@ async def test_thread_send_stops_the_cross_session_chain_at_the_hop_limit(
         )
         assert not blocked.ok
         assert blocked.details["errorCode"] == "thread_hop_limit"
-        assert _turns(store, target.id, target.default_branch_id) == 0
+        assert _turns(store, target.id) == 0
 
         _thread, run_below_limit = _running_run(
             store,
@@ -615,7 +612,7 @@ async def test_thread_send_rejects_protected_credential_values(tmp_path: Path) -
         assert result.details["errorCode"] == "invalid_arguments"
         assert "protected configuration data" in result.output
         assert scheduler.enqueued == []
-        assert _turns(store, target.id, target.default_branch_id) == 0
+        assert _turns(store, target.id) == 0
     finally:
         store.close()
 
@@ -750,7 +747,6 @@ async def test_thread_create_inherits_the_calling_thread_project(tmp_path: Path)
         )
         prepared = store.prepare_turn(
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="parent task",
             run_config_template=run_config_template("scripted", "scripted-v1", tools=tools),
         )

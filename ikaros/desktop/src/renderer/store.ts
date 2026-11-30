@@ -1,6 +1,5 @@
 import { create, type StoreApi } from "zustand";
 import {
-  activeBranch,
   findThread,
   isRunActive,
   type AgentEvent,
@@ -61,7 +60,6 @@ import {
 
 type RunContext = {
   threadId: string;
-  branchId: string;
   turnId: string;
   runId?: string;
   epoch: number;
@@ -76,7 +74,6 @@ export type ComposerAttachment = {
 export const COMPOSER_ATTACHMENT_LIMIT_ERROR = "attachment limit reached";
 type PendingRuntimeSubmission = {
   epoch: number;
-  branchId: string | null;
   prompt: string;
   attachments: RuntimeAttachmentInput[];
   providerId: string;
@@ -122,7 +119,6 @@ type RuntimeThreadDetailState = {
 };
 type RuntimeRunActivityState = {
   seq: number;
-  branchId: string;
   turnId: string;
   runId: string;
   status: RunStatus;
@@ -253,7 +249,6 @@ interface AppState {
   stopRun: () => void;
   appendAgentEvent: (
     threadId: string,
-    branchId: string,
     event: AgentEvent,
     status?: RunStatus,
   ) => void;
@@ -354,7 +349,7 @@ function reconcileModelSelection(
 }
 
 function lastThreadModel(thread: Thread | undefined): RuntimeModelSelection | null {
-  return [...(activeBranch(thread)?.turns ?? [])]
+  return [...(thread?.turns ?? [])]
     .reverse().find((turn) => turn.modelSelection)?.modelSelection ?? null;
 }
 
@@ -390,20 +385,17 @@ function turnStatus(status: RunStatus | undefined): Turn["status"] | undefined {
 
 function appendEventToThread(
   thread: Thread,
-  branchId: string,
   event: AgentEvent,
   status?: RunStatus,
 ): Thread {
-  const branch = thread.branches.find((candidate) => candidate.id === branchId);
-  if (!branch) return thread;
-  const existingTurn = branch.turns.find((turn) => turn.id === event.turnId);
+  const existingTurn = thread.turns.find((turn) => turn.id === event.turnId);
   const revisesExistingEvent =
     existingTurn?.events.some((candidate) => candidate.id === event.id) ?? false;
   const nextTurnStatus = turnStatus(status);
   let turns: Turn[];
 
   if (existingTurn) {
-    turns = branch.turns.map((turn) => {
+    turns = thread.turns.map((turn) => {
       if (turn.id !== event.turnId) return turn;
       const exists = turn.events.some((candidate) => candidate.id === event.id);
       return {
@@ -418,10 +410,9 @@ function appendEventToThread(
     });
   } else {
     turns = [
-      ...branch.turns,
+      ...thread.turns,
       {
         id: event.turnId,
-        branchId: branch.id,
         status: nextTurnStatus ?? "running",
         events: [event],
       },
@@ -435,15 +426,12 @@ function appendEventToThread(
       : event.createdAt.localeCompare(thread.updatedAt) > 0
         ? event.createdAt
         : thread.updatedAt,
-    branches: thread.branches.map((candidate) =>
-      candidate.id === branch.id ? { ...candidate, turns } : candidate,
-    ),
+    turns,
   };
 }
 
 function lastTurn(thread: Thread | undefined) {
-  const branch = activeBranch(thread);
-  return branch?.turns.at(-1);
+  return thread?.turns.at(-1);
 }
 
 function storedRunStatus(thread: Thread | undefined): RunStatus {
@@ -451,13 +439,7 @@ function storedRunStatus(thread: Thread | undefined): RunStatus {
 }
 
 function storedRunStatusForRun(thread: Thread | undefined, runId: string): RunStatus | undefined {
-  for (const branch of thread?.branches ?? []) {
-    const turn = branch.turns.find((candidate) => candidate.runId === runId);
-    if (turn) {
-      return turn.status;
-    }
-  }
-  return undefined;
+  return thread?.turns.find((candidate) => candidate.runId === runId)?.status;
 }
 
 function runtimeActivityStatus(value: unknown): RunStatus | undefined {
@@ -626,36 +608,32 @@ function ownsRuntimeSendForeground(
 
 function currentRunContext(state: AppState): RunContext | null {
   const thread = findThread(state.threads, state.selectedThreadId);
-  const branch = activeBranch(thread);
   const activity = state.selectedThreadId
     ? activeRuntimeActivityForThread(state, state.selectedThreadId)
     : undefined;
   if (thread && activity && isRunActive(activity.status)) {
     return {
       threadId: thread.id,
-      branchId: activity.branchId,
       turnId: activity.turnId,
       runId: activity.runId,
       epoch: state.runEpoch,
     };
   }
-  const turn = [...(branch?.turns ?? [])]
+  const turn = [...(thread?.turns ?? [])]
     .reverse()
     .find((candidate) => isRunActive(candidate.status) && candidate.runId);
-  if (thread && branch && turn?.runId) {
+  if (thread && turn?.runId) {
     return {
       threadId: thread.id,
-      branchId: branch.id,
       turnId: turn.id,
       runId: turn.runId,
       epoch: state.runEpoch,
     };
   }
   const pending = thread ? state.pendingRuntimeSubmissions[thread.id] : undefined;
-  if (thread && branch && pending?.runId && pending.turnId) {
+  if (thread && pending?.runId && pending.turnId) {
     return {
       threadId: thread.id,
-      branchId: pending.branchId ?? branch.id,
       turnId: pending.turnId,
       runId: pending.runId,
       epoch: pending.epoch,
@@ -812,8 +790,6 @@ function runtimeThreadCreateResultFromEvent(
     typeof value.id !== "string" ||
     !("title" in value) ||
     (value.title !== null && typeof value.title !== "string") ||
-    !("defaultBranchId" in value) ||
-    typeof value.defaultBranchId !== "string" ||
     !("createdAt" in value) ||
     typeof value.createdAt !== "string" ||
     !("updatedAt" in value) ||
@@ -861,9 +837,8 @@ function runtimeEventAddsTimelineEntry(
   event: RuntimeJournalEvent,
 ): boolean {
   if (runtimeThreadSummaryFromEvent(event)) return true;
-  if (!thread || !event.branchId || !event.turnId) return false;
-  const branch = thread.branches.find((candidate) => candidate.id === event.branchId);
-  const turn = branch?.turns.find((candidate) => candidate.id === event.turnId);
+  if (!thread || !event.turnId) return false;
+  const turn = thread.turns.find((candidate) => candidate.id === event.turnId);
   if (!turn) return true;
   if (event.type !== "item.started" && event.type !== "item.completed") {
     return false;
@@ -914,7 +889,6 @@ function runtimeStateForEvent(state: AppState, event: RuntimeJournalEvent): Part
   const existingActivity = event.runId ? threadActivities?.[event.runId] : undefined;
   const runtimeThreadActivity =
     event.threadId &&
-    event.branchId &&
     event.turnId &&
     event.runId &&
     activityStatus &&
@@ -926,7 +900,6 @@ function runtimeStateForEvent(state: AppState, event: RuntimeJournalEvent): Part
             [event.runId]: {
               ...existingActivity,
               seq: event.seq,
-              branchId: event.branchId,
               turnId: event.turnId,
               runId: event.runId,
               status: activityStatus,
@@ -958,7 +931,6 @@ function runtimeStateForEvent(state: AppState, event: RuntimeJournalEvent): Part
     pendingCreateRequestId &&
     event.seq > pendingRuntimeNewThread.afterSeq &&
     event.threadId &&
-    event.branchId &&
     runtimeThreadCreateResultFromEvent(event, pendingCreateRequestId)
   ) {
     if (
@@ -976,7 +948,6 @@ function runtimeStateForEvent(state: AppState, event: RuntimeJournalEvent): Part
       ...pendingRuntimeSubmissions,
       [event.threadId]: {
         ...pendingRuntimeNewThread,
-        branchId: event.branchId,
         createdEvent: event,
       },
     };
@@ -994,12 +965,10 @@ function runtimeStateForEvent(state: AppState, event: RuntimeJournalEvent): Part
       "content" in item &&
       item.content === pending?.prompt &&
       event.seq > (pending?.afterSeq ?? event.seq) &&
-      event.branchId === pending?.branchId &&
       eventRequestId === pending?.turnRequestId;
     if (pending && pending.runId === undefined && matchesSubmittedUserItem) {
       canonicalRuntimeTurnStarts.set(pending.turnRequestId, {
         threadId: event.threadId,
-        branchId: event.branchId as string,
         turnId: event.turnId,
         runId: event.runId,
       });
@@ -1089,7 +1058,7 @@ function drainRuntimeEventQueue(set: StoreSet, get: StoreGet): void {
     for (const [threadId, pending] of Object.entries(
       state.pendingRuntimeSubmissions,
     )) {
-      if (pending.branchId && !pending.turnStartClaimed) {
+      if (!pending.turnStartClaimed) {
         void continueRuntimeSubmission(set, get, threadId, pending.epoch);
       }
     }
@@ -1168,8 +1137,7 @@ function recordRuntimeThreadLoadEvent(event: RuntimeJournalEvent): void {
 function mergeRecoveredRuntimeCatalogThread(existing: Thread, recovered: Thread): Thread {
   return {
     ...recovered,
-    activeBranchId: existing.activeBranchId,
-    branches: existing.branches,
+    turns: existing.turns,
     updatedAt:
       existing.updatedAt.localeCompare(recovered.updatedAt) > 0
         ? existing.updatedAt
@@ -1321,7 +1289,6 @@ function snapshotRuntimeThreadActivities(
       if (!status) continue;
       activities[run.id] = {
         seq: snapshotSeq,
-        branchId: turn.branchId,
         turnId: turn.id,
         runId: run.id,
         status,
@@ -1485,8 +1452,7 @@ function mergeActiveRuntimeCatalogPage(
         thread.id === summary.id
           ? {
               ...projected,
-              activeBranchId: thread.activeBranchId,
-              branches: thread.branches,
+              turns: thread.turns,
             }
           : thread,
       );
@@ -1980,17 +1946,13 @@ function runtimeSummaryForProjectedThread(
   const project = thread.projectId
     ? state.projects.find((candidate) => candidate.id === thread.projectId)
     : undefined;
-  const branch =
-    thread.branches.find((candidate) => candidate.id === thread.activeBranchId) ??
-    thread.branches[0];
   return {
     id: thread.id,
     title: thread.title || null,
-    defaultBranchId: thread.activeBranchId,
     workspace: project
       ? { id: project.id, name: project.name, kind: "project", rootUri: project.rootUri ?? null }
       : null,
-    createdAt: branch?.createdAt ?? thread.updatedAt,
+    createdAt: thread.createdAt,
     updatedAt: thread.updatedAt,
     archivedAt: null,
   };
@@ -2010,14 +1972,9 @@ async function loadOlderRuntimeTurnsIntoStore(
   const detail = initial.runtimeThreadDetails[threadId];
   const cursor = detail?.nextCursor;
   if (!thread || detail?.status !== "ready" || !detail.hasMore || !cursor) return;
-  const branch =
-    thread.branches.find((candidate) => candidate.id === thread.activeBranchId) ??
-    thread.branches[0];
-  if (!branch) return;
-
   const observedEvents = new Map<number, RuntimeJournalEvent>();
   runtimeOlderTurnLoadEvents.set(threadId, observedEvents);
-  const existingTurnIds = new Set(branch.turns.map((turn) => turn.id));
+  const existingTurnIds = new Set(thread.turns.map((turn) => turn.id));
   const existingOrdinals = new Set(Object.values(detail.turnOrdinals));
   set((state) => ({
     runtimeThreadDetails: {
@@ -2034,7 +1991,6 @@ async function loadOlderRuntimeTurnsIntoStore(
     try {
       const page = await loadOlderRuntimeTurnPage(runtimeClient, {
         threadId,
-        branchId: branch.id,
         cursor,
         previousSnapshotSeq: detail.historySnapshotSeq,
         existingTurnIds,
@@ -2051,10 +2007,7 @@ async function loadOlderRuntimeTurnsIntoStore(
           projectedOlder = projectRuntimeEvent([projectedOlder], event)[0] ?? projectedOlder;
         }
       }
-      const projectedBranch = projectedOlder.branches.find(
-        (candidate) => candidate.id === branch.id,
-      );
-      const olderTurns = projectedBranch?.turns ?? [];
+      const olderTurns = projectedOlder.turns;
       const olderTurnIds = new Set(olderTurns.map((turn) => turn.id));
       const snapshotActivities = snapshotRuntimeThreadActivities(page);
 
@@ -2066,19 +2019,10 @@ async function loadOlderRuntimeTurnsIntoStore(
           if (candidate.id !== threadId) return candidate;
           return {
             ...candidate,
-            branches: candidate.branches.map((candidateBranch) =>
-              candidateBranch.id === branch.id
-                ? {
-                    ...candidateBranch,
-                    turns: [
-                      ...olderTurns,
-                      ...candidateBranch.turns.filter(
-                        (turn) => !olderTurnIds.has(turn.id),
-                      ),
-                    ],
-                  }
-                : candidateBranch,
-            ),
+            turns: [
+              ...olderTurns,
+              ...candidate.turns.filter((turn) => !olderTurnIds.has(turn.id)),
+            ],
           };
         });
         const currentActivities = state.runtimeThreadActivity[threadId] ?? {};
@@ -2457,7 +2401,6 @@ function recoveredTurnStartResult(
   if (
     pending?.epoch !== submission.epoch ||
     pending.turnRequestId !== submission.turnRequestId ||
-    !pending.branchId ||
     !pending.turnId ||
     !pending.runId
   ) {
@@ -2465,7 +2408,6 @@ function recoveredTurnStartResult(
   }
   return {
     threadId,
-    branchId: pending.branchId,
     turnId: pending.turnId,
     runId: pending.runId,
   };
@@ -2566,7 +2508,6 @@ function adoptRuntimeCreatedThread(
         ...state.pendingRuntimeSubmissions,
         [threadId]: {
           ...pendingNew,
-          branchId: created.thread.defaultBranchId,
           createdEvent: created.event,
         },
       },
@@ -2655,7 +2596,7 @@ async function startRuntimeTurnForSubmission(
   threadId: string,
   submission: PendingRuntimeSubmission,
 ): Promise<void> {
-  if (!runtimeClient || !submission.branchId) {
+  if (!runtimeClient) {
     return;
   }
   try {
@@ -2666,7 +2607,6 @@ async function startRuntimeTurnForSubmission(
       () =>
         runtimeClient.startTurn({
           threadId,
-          branchId: submission.branchId as string,
           content: submission.prompt,
           providerId: submission.providerId,
           modelId: submission.modelId,
@@ -2679,7 +2619,6 @@ async function startRuntimeTurnForSubmission(
     );
     const startedRun: RunContext = {
       threadId: started.threadId,
-      branchId: started.branchId,
       turnId: started.turnId,
       runId: started.runId,
       epoch: submission.epoch,
@@ -2739,7 +2678,7 @@ function continueRuntimeSubmission(
   epoch: number,
 ): Promise<void> {
   const initial = get().pendingRuntimeSubmissions[threadId];
-  if (!initial || initial.epoch !== epoch || !initial.branchId) {
+  if (!initial || initial.epoch !== epoch) {
     return Promise.resolve();
   }
   const existing = runtimeTurnContinuations.get(initial.turnRequestId);
@@ -2753,8 +2692,7 @@ function continueRuntimeSubmission(
     if (
       !pending ||
       pending.epoch !== epoch ||
-      pending.turnStartClaimed ||
-      !pending.branchId
+      pending.turnStartClaimed
     ) {
       return state;
     }
@@ -2879,7 +2817,6 @@ async function sendRuntimeDraft(
   const thread = findThread(initial.threads, selectionAtSend);
   const submission: PendingRuntimeSubmission = {
     epoch,
-    branchId: thread?.activeBranchId ?? null,
     prompt,
     attachments,
     providerId: selectedModelAtSend.providerId,
@@ -3458,10 +3395,10 @@ export const useAppStore = create<AppState>()((set, get) => ({
     void cancelRuntimeRunWithRetry(set, get, context.runId);
   },
 
-  appendAgentEvent: (threadId, branchId, event, status) =>
+  appendAgentEvent: (threadId, event, status) =>
     set((state) => ({
       threads: updateThread(state.threads, threadId, (thread) =>
-        appendEventToThread(thread, branchId, event, status),
+        appendEventToThread(thread, event, status),
       ),
       runStatus: status ?? state.runStatus,
     })),

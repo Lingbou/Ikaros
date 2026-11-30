@@ -16,7 +16,6 @@ function toolEvidenceEvent(
     schemaVersion: RUNTIME_JOURNAL_EVENT_SCHEMA_VERSION,
     type: "item.completed",
     threadId: null,
-    branchId: null,
     turnId: null,
     runId,
     itemId: typeof item.id === "string" ? item.id : null,

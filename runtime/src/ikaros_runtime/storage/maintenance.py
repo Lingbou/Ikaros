@@ -18,7 +18,6 @@ from .schema import SCHEMA_VERSION
 
 _PROJECTION_TABLES = (
     ("threads", "id"),
-    ("branches", "id"),
     ("turns", "id"),
     ("runs", "id"),
     ("agent_notices", "notice_id"),
@@ -270,7 +269,7 @@ def _journal_digest(connection: sqlite3.Connection) -> bytes:
     rows_digest = _query_digest(
         connection,
         """
-        SELECT seq, schema_version, event_type, thread_id, branch_id, turn_id,
+        SELECT seq, schema_version, event_type, thread_id, turn_id,
                run_id, item_id, created_at, payload_json
         FROM events ORDER BY seq
         """,

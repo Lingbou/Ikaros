@@ -213,7 +213,6 @@ describe("RuntimeClient", () => {
     const thread = {
       id: "thread-1",
       title: "History",
-      defaultBranchId: "branch-1",
       workspace: null,
       createdAt: "2026-08-14T00:00:00.000Z",
       updatedAt: "2026-08-14T00:00:00.000Z",
@@ -251,7 +250,7 @@ describe("RuntimeClient", () => {
     bridge.getAgentTree = vi.fn(async () => ({ ok: true as const, value: tree }));
     bridge.listTurns = vi.fn(async () => ({ ok: true as const, value: history }));
     const client = new RuntimeClient(bridge);
-    const params = { threadId: thread.id, branchId: thread.defaultBranchId, limit: 50 };
+    const params = { threadId: thread.id, limit: 50 };
 
     await expect(client.getThread(thread.id)).resolves.toEqual(metadata);
     await expect(client.getAgentTree(thread.id)).resolves.toEqual(tree);

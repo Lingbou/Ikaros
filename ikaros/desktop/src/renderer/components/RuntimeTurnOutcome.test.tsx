@@ -14,7 +14,6 @@ afterEach(() => {
 function failedTurn(overrides: Partial<Turn> = {}): Turn {
   return {
     id: "turn-failed",
-    branchId: "branch-1",
     runId: "run-failed",
     status: "failed",
     reasonCode: "provider_timeout",

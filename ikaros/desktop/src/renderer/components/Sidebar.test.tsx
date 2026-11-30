@@ -71,7 +71,6 @@ describe("Sidebar run indicators", () => {
         "thread-tools": {
           "run-project": {
             seq: 4,
-            branchId: "branch-tools",
             turnId: "turn-tools",
             runId: "run-project",
             status: "running",
@@ -82,7 +81,6 @@ describe("Sidebar run indicators", () => {
         "thread-recent-notes": {
           "run-recent": {
             seq: 9,
-            branchId: "branch-recent",
             turnId: "turn-recent",
             runId: "run-recent",
             status: "queued",
@@ -544,7 +542,7 @@ describe("Sidebar conversation ownership", () => {
     act(() => {
       useAppStore
         .getState()
-        .appendAgentEvent("thread-streaming", "thread-streaming-main", revision, "running");
+        .appendAgentEvent("thread-streaming", revision, "running");
     });
 
     const revisedState = useAppStore.getState();

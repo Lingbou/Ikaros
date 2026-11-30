@@ -162,10 +162,9 @@ def turn_service(
     )
 
 
-def start_params(thread_id: str, branch_id: str, **extra: object) -> dict[str, object]:
+def start_params(thread_id: str, **extra: object) -> dict[str, object]:
     return {
         "threadId": thread_id,
-        "branchId": branch_id,
         "content": "describe this",
         "providerId": "scripted",
         "modelId": "scripted-v1",
@@ -178,11 +177,10 @@ def test_turn_start_records_attachment_references(tmp_path: Path) -> None:
     scheduler = _RecordingScheduler()
     service = turn_service(store, tmp_path, scheduler)
     try:
-        thread, _branch = store.create_thread("Multimodal")
+        thread, _ = store.create_thread("Multimodal")
         image = write_image(tmp_path)
         params = start_params(
             thread.id,
-            thread.default_branch_id,
             clientRequestId="request-attachments",
             attachments=[image_input(image)],
         )
@@ -192,7 +190,7 @@ def test_turn_start_records_attachment_references(tmp_path: Path) -> None:
         assert len(scheduler.reserved) == 1
 
         items = store.context_items(
-            thread.default_branch_id,
+            thread.id,
             through_turn_id=str(started.result["turnId"]),
         )
         (reference,) = message_attachment_refs(items[0].data)
@@ -208,8 +206,8 @@ def test_turn_start_rejects_missing_and_duplicate_attachments(tmp_path: Path) ->
     store = SqliteRuntimeStore(tmp_path / "state.db")
     service = turn_service(store, tmp_path, _RecordingScheduler())
     try:
-        thread, _branch = store.create_thread("Multimodal")
-        params = start_params(thread.id, thread.default_branch_id)
+        thread, _ = store.create_thread("Multimodal")
+        params = start_params(thread.id)
         image = write_image(tmp_path)
 
         with pytest.raises(InvalidParamsError, match="was not found"):
@@ -242,7 +240,7 @@ def test_turn_start_scans_attachment_paths_for_protected_values(tmp_path: Path) 
         security.assert_request_safe,
     )
     try:
-        thread, _branch = store.create_thread("Multimodal")
+        thread, _ = store.create_thread("Multimodal")
         protected = tmp_path / "sk-protected-value"
         protected.mkdir()
         image = write_image(protected)
@@ -251,7 +249,6 @@ def test_turn_start_scans_attachment_paths_for_protected_values(tmp_path: Path) 
             service.start_turn(
                 start_params(
                     thread.id,
-                    thread.default_branch_id,
                     attachments=[image_input(image)],
                 )
             )
@@ -265,8 +262,8 @@ async def test_steer_records_attachment_references_idempotently(tmp_path: Path) 
     scheduler = _RecordingScheduler(store)
     service = turn_service(store, tmp_path, scheduler)
     try:
-        thread, _branch = store.create_thread("Multimodal")
-        started = service.start_turn(start_params(thread.id, thread.default_branch_id))
+        thread, _ = store.create_thread("Multimodal")
+        started = service.start_turn(start_params(thread.id))
         run_id = str(started.result["runId"])
         store.mark_run_running(run_id)
         image = write_image(tmp_path)
@@ -306,19 +303,18 @@ def test_history_replay_rebuilds_image_parts_from_stored_items(tmp_path: Path) -
     store = SqliteRuntimeStore(tmp_path / "state.db")
     service = turn_service(store, tmp_path, _RecordingScheduler())
     try:
-        thread, _branch = store.create_thread("Multimodal")
+        thread, _ = store.create_thread("Multimodal")
         image = write_image(tmp_path)
         started = service.start_turn(
             start_params(
                 thread.id,
-                thread.default_branch_id,
                 attachments=[image_input(image)],
             )
         )
         run_id = str(started.result["runId"])
         turn_id = str(started.result["turnId"])
 
-        items = store.context_items(thread.default_branch_id, through_turn_id=turn_id)
+        items = store.context_items(thread.id, through_turn_id=turn_id)
         plan = ModelInputPlanner().build_plan(
             config=store.get_run_config(run_id),
             items=items,

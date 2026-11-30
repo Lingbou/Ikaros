@@ -153,7 +153,6 @@ def _setup(
     prepared = prepare_turn(
         store,
         thread_id=thread.id,
-        branch_id=thread.default_branch_id,
         content="run these tools together",
         provider_id=_PROVIDER_ID,
         model_id=_MODEL_ID,

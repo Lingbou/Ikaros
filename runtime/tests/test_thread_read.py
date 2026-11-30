@@ -21,14 +21,12 @@ def _complete_turn(
     store: SqliteRuntimeStore,
     *,
     thread_id: str,
-    branch_id: str,
     content: str,
     answer: str,
 ) -> tuple[str, str]:
     prepared = prepare_turn(
         store,
         thread_id=thread_id,
-        branch_id=branch_id,
         content=content,
         provider_id="scripted",
         model_id="scripted-v1",
@@ -140,14 +138,12 @@ async def test_thread_read_returns_the_newest_settled_slice_with_metadata(
         _complete_turn(
             store,
             thread_id=target.id,
-            branch_id=target.default_branch_id,
             content="first question",
             answer="first answer",
         )
         second_user, second_assistant = _complete_turn(
             store,
             thread_id=target.id,
-            branch_id=target.default_branch_id,
             content="second question",
             answer="second answer",
         )
@@ -190,7 +186,6 @@ async def test_thread_read_default_budget_returns_a_full_page(tmp_path: Path) ->
         _complete_turn(
             store,
             thread_id=target.id,
-            branch_id=target.default_branch_id,
             content="long question",
             answer=long_answer,
         )
@@ -224,21 +219,18 @@ async def test_thread_read_pages_around_an_explicit_anchor(tmp_path: Path) -> No
         first_user, first_assistant = _complete_turn(
             store,
             thread_id=target.id,
-            branch_id=target.default_branch_id,
             content="question one",
             answer="answer one",
         )
         second_user, second_assistant = _complete_turn(
             store,
             thread_id=target.id,
-            branch_id=target.default_branch_id,
             content="question two",
             answer="answer two",
         )
         third_user, third_assistant = _complete_turn(
             store,
             thread_id=target.id,
-            branch_id=target.default_branch_id,
             content="question three",
             answer="answer three",
         )
@@ -288,7 +280,6 @@ async def test_thread_read_truncates_oversized_slices_explicitly(tmp_path: Path)
         _complete_turn(
             store,
             thread_id=target.id,
-            branch_id=target.default_branch_id,
             content="long question " * 200,
             answer="long answer " * 400,
         )
@@ -323,7 +314,6 @@ async def test_thread_read_reports_missing_threads_items_and_unsettled_items(
         target_user, _ = _complete_turn(
             store,
             thread_id=target.id,
-            branch_id=target.default_branch_id,
             content="target question",
             answer="target answer",
         )
@@ -366,7 +356,6 @@ async def test_thread_read_reports_missing_threads_items_and_unsettled_items(
         prepared = prepare_turn(
             store,
             thread_id=target.id,
-            branch_id=target.default_branch_id,
             content="in flight question",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -437,7 +426,6 @@ async def test_thread_tools_leave_the_journal_and_threads_untouched(tmp_path: Pa
         target_user, _ = _complete_turn(
             store,
             thread_id=target.id,
-            branch_id=target.default_branch_id,
             content="target question",
             answer="target answer",
         )

@@ -46,14 +46,12 @@ def _complete_text_turn(
     store: SqliteRuntimeStore,
     *,
     thread_id: str,
-    branch_id: str,
     user_content: str,
     assistant_content: str | None = None,
 ) -> tuple[str, str]:
     prepared = prepare_turn(
         store,
         thread_id=thread_id,
-        branch_id=branch_id,
         content=user_content,
         provider_id="scripted",
         model_id="scripted-v1",
@@ -243,21 +241,18 @@ def test_large_budget_matches_existing_context_filter_and_order(tmp_path: Path) 
         _complete_text_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             user_content="first",
             assistant_content="answer one",
         )
         _complete_text_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             user_content="second",
             assistant_content="answer two",
         )
         current = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="current",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -265,7 +260,7 @@ def test_large_budget_matches_existing_context_filter_and_order(tmp_path: Path) 
         store.mark_run_running(current.run_id)
         expected = tuple(
             store.context_items(
-                thread.default_branch_id,
+                thread.id,
                 through_turn_id=current.turn_id,
             )
         )
@@ -287,10 +282,10 @@ def test_multiple_runs_in_one_turn_have_stable_context_order(tmp_path: Path) -> 
             store._connection.execute(
                 """
                 INSERT INTO turns(
-                    id, thread_id, branch_id, ordinal, status, created_at, updated_at
-                ) VALUES ('turn_previous', ?, ?, 1, 'completed', ?, ?)
+                    id, thread_id, ordinal, status, created_at, updated_at
+                ) VALUES ('turn_previous', ?, 1, 'completed', ?, ?)
                 """,
-                (thread.id, thread.default_branch_id, timestamp, timestamp),
+                (thread.id, timestamp, timestamp),
             )
             for run_id in ("run_a", "run_b"):
                 store._connection.execute(
@@ -326,7 +321,6 @@ def test_multiple_runs_in_one_turn_have_stable_context_order(tmp_path: Path) -> 
         current = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="continue",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -354,19 +348,16 @@ def test_store_does_not_skip_a_large_recent_turn_for_an_older_small_turn(
         old_turn_id, _ = _complete_text_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             user_content="old-small",
         )
         blocked_turn_id, _ = _complete_text_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             user_content="x" * 36_000,
         )
         current = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="now",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -392,7 +383,6 @@ def test_multi_tool_call_turn_is_selected_as_one_atomic_group(tmp_path: Path) ->
         previous = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="run both",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -423,7 +413,6 @@ def test_multi_tool_call_turn_is_selected_as_one_atomic_group(tmp_path: Path) ->
         current = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="continue",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -457,7 +446,6 @@ def test_cancelled_tool_items_do_not_create_orphan_provider_messages(
         cancelled = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="cancel this",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -478,7 +466,6 @@ def test_cancelled_tool_items_do_not_create_orphan_provider_messages(
         current = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="continue",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -497,7 +484,7 @@ def test_cancelled_tool_items_do_not_create_orphan_provider_messages(
         store.close()
 
 
-def test_later_tool_steps_load_frozen_ids_and_current_run_without_branch_scan(
+def test_later_tool_steps_load_frozen_ids_and_current_run_without_thread_scan(
     tmp_path: Path,
 ) -> None:
     store = SqliteRuntimeStore(tmp_path / "state.db")
@@ -506,7 +493,6 @@ def test_later_tool_steps_load_frozen_ids_and_current_run_without_branch_scan(
         current = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="repeat",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -566,7 +552,6 @@ def test_current_run_may_grow_past_reserve_while_total_stays_within_budget(
         current = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="run it",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -610,7 +595,6 @@ def test_current_run_overflow_compacts_instead_of_failing(tmp_path: Path) -> Non
         current = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="run it",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -655,7 +639,6 @@ def test_first_step_preparation_rolls_back_snapshot_and_event_together(
         current = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="prepare atomically",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -695,14 +678,12 @@ def test_later_step_rejects_a_missing_frozen_item(tmp_path: Path) -> None:
         _complete_text_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             user_content="previous",
             assistant_content="answer",
         )
         current = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="continue",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -760,14 +741,13 @@ def test_1000_turn_history_stops_paging_after_budget_boundary(tmp_path: Path) ->
                 store._connection.execute(
                     """
                     INSERT INTO turns(
-                        id, thread_id, branch_id, ordinal, status, created_at, updated_at
+                        id, thread_id, ordinal, status, created_at, updated_at
                     )
-                    VALUES (?, ?, ?, ?, 'completed', ?, ?)
+                    VALUES (?, ?, ?, 'completed', ?, ?)
                     """,
                     (
                         turn_id,
                         thread.id,
-                        thread.default_branch_id,
                         ordinal,
                         timestamp,
                         timestamp,
@@ -794,7 +774,6 @@ def test_1000_turn_history_stops_paging_after_budget_boundary(tmp_path: Path) ->
         current = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="now",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -827,13 +806,11 @@ def test_1000_turn_journal_rebuild_replays_the_same_bounded_snapshot(
             _complete_text_turn(
                 store,
                 thread_id=thread.id,
-                branch_id=thread.default_branch_id,
                 user_content=f"{ordinal:04d}:" + ("x" * 195),
             )
         current = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="now",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -869,20 +846,17 @@ def test_context_revision_rebuild_is_deterministic(tmp_path: Path) -> None:
         _complete_text_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             user_content="old",
             assistant_content="answer",
         )
         _complete_text_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             user_content="x" * 36_000,
         )
         current = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="now",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -917,20 +891,17 @@ def test_projection_rebuild_rejects_a_tampered_omission_boundary(tmp_path: Path)
         _complete_text_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             user_content="old",
             assistant_content="answer",
         )
         _complete_text_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             user_content="x" * 36_000,
         )
         current = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="now",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -969,7 +940,6 @@ def test_turns_queued_after_the_context_boundary_are_never_selected(tmp_path: Pa
         current = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="current",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -978,7 +948,6 @@ def test_turns_queued_after_the_context_boundary_are_never_selected(tmp_path: Pa
         future = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="queued later",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -1024,7 +993,6 @@ async def test_oversized_current_request_fails_before_provider_call(tmp_path: Pa
         current = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="x" * 40_000,
             provider_id="scripted",
             model_id="scripted-v1",
@@ -1058,14 +1026,12 @@ async def test_corrupt_history_fails_with_stable_reason_before_provider_call(
         previous_turn_id, _ = _complete_text_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             user_content="previous",
             assistant_content="answer",
         )
         current = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="continue",
             provider_id="scripted",
             model_id="scripted-v1",

@@ -43,7 +43,7 @@ import type {
   RuntimeUsageReadResult,
   RuntimeHostStatus,
 } from "../shared/runtime";
-import { activeBranch, type AgentEvent, type Thread, type Turn } from "./domain";
+import type { AgentEvent, Thread, Turn } from "./domain";
 import { RuntimeClient } from "./runtimeClient";
 import { toolCallPairingIsComplete } from "./runtimeStore.liveEvidence";
 
@@ -291,7 +291,7 @@ function selectedThread(state: { threads: Thread[]; selectedThreadId: string | n
 }
 
 function latestTurn(thread: Thread): Turn {
-  const turn = activeBranch(thread)?.turns.at(-1);
+  const turn = thread?.turns.at(-1);
   if (!turn) {
     throw new Error("The live Runtime did not project a Turn.");
   }
@@ -653,7 +653,6 @@ describe("Scripted Runtime store history vertical slice", () => {
         });
         const started = await host.request<RuntimeTurnStartResult>("turn.start", {
           threadId: created.thread.id,
-          branchId: created.thread.defaultBranchId,
           content: "history hydration proof",
           providerId: "scripted",
           modelId: "scripted-v1",
@@ -674,7 +673,7 @@ describe("Scripted Runtime store history vertical slice", () => {
           .getState()
           .threads.find((thread) => thread.id === created.thread.id);
         expect(catalogThread).toBeDefined();
-        expect(activeBranch(catalogThread)?.turns).toEqual([]);
+        expect(catalogThread?.turns).toEqual([]);
 
         await useAppStore.getState().selectThread(created.thread.id);
         const hydrated = selectedThread(useAppStore.getState());
@@ -789,7 +788,7 @@ describe.skipIf(!liveEnabled)("live DeepSeek Runtime store vertical slice", () =
           const thread = state.selectedThreadId
             ? state.threads.find((candidate) => candidate.id === state.selectedThreadId)
             : undefined;
-          const turn = thread ? activeBranch(thread)?.turns.at(-1) : undefined;
+          const turn = thread ? thread?.turns.at(-1) : undefined;
           return turn?.status === "completed" ? turn : undefined;
         });
         expect(assistantMessage(firstTurn).content).toContain(contextMarker);
@@ -901,7 +900,7 @@ describe.skipIf(!liveEnabled)("live DeepSeek Runtime store vertical slice", () =
         ]);
 
         const projectedThread = selectedThread(useAppStore.getState());
-        const projectedTurns = activeBranch(projectedThread)?.turns ?? [];
+        const projectedTurns = projectedThread?.turns ?? [];
         expect(projectedTurns.slice(-2).map((turn) => turn.runId)).toEqual([
           firstTurn.runId,
           secondTurn.runId,
@@ -974,7 +973,6 @@ describe.skipIf(!liveEnabled)("live DeepSeek Runtime store vertical slice", () =
           const filler = `unrelated-${index}-` + "x".repeat(9_000);
           const started = await host.request<RuntimeTurnStartResult>("turn.start", {
             threadId: historyThread.id,
-            branchId: historyThread.activeBranchId,
             content: filler,
             providerId: "scripted",
             modelId: "scripted-v1",
@@ -1025,7 +1023,6 @@ describe.skipIf(!liveEnabled)("live DeepSeek Runtime store vertical slice", () =
 
         const stopStarted = await host.request<RuntimeTurnStartResult>("turn.start", {
           threadId: projectedThread.id,
-          branchId: projectedThread.activeBranchId,
           content: `/process.run ${hiddenWindowsChildCommand(pidFile)}`,
           providerId: "scripted",
           modelId: "scripted-v1",
@@ -1165,7 +1162,7 @@ describe.skipIf(!liveEnabled)("live DeepSeek Runtime store vertical slice", () =
           const thread = state.selectedThreadId
             ? state.threads.find((candidate) => candidate.id === state.selectedThreadId)
             : undefined;
-          const turn = thread ? activeBranch(thread)?.turns.at(-1) : undefined;
+          const turn = thread ? thread?.turns.at(-1) : undefined;
           return turn?.status === "completed" ? turn : undefined;
         });
         const firstMemoryThread = selectedThread(useAppStore.getState());
@@ -1252,7 +1249,7 @@ describe.skipIf(!liveEnabled)("live DeepSeek Runtime store vertical slice", () =
           const thread = state.selectedThreadId
             ? state.threads.find((candidate) => candidate.id === state.selectedThreadId)
             : undefined;
-          const turn = thread ? activeBranch(thread)?.turns.at(-1) : undefined;
+          const turn = thread ? thread?.turns.at(-1) : undefined;
           return turn?.status === "completed" ? turn : undefined;
         });
         const secondMemoryThread = selectedThread(useAppStore.getState());

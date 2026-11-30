@@ -20,15 +20,8 @@ function threadFixture(projectId: string | null = null): Thread {
     id: "thread-localization",
     projectId,
     title: "Localization boundary",
-    activeBranchId: "branch-main",
-    branches: [
-      {
-        id: "branch-main",
-        threadId: "thread-localization",
-        turns: [],
-        createdAt: "2026-08-05T06:00:00.000Z",
-      },
-    ],
+    turns: [],
+    createdAt: "2026-08-05T06:00:00.000Z",
     updatedAt: "2026-08-05T06:00:00.000Z",
   };
 }
@@ -122,7 +115,7 @@ describe("ConversationHeader store subscriptions", () => {
     act(() => {
       useAppStore
         .getState()
-        .appendAgentEvent("thread-streaming", "thread-streaming-main", revision, "running");
+        .appendAgentEvent("thread-streaming", revision, "running");
     });
 
     const revisedState = useAppStore.getState();

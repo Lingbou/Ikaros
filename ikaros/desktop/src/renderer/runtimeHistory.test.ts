@@ -9,7 +9,6 @@ import {
 const thread = {
   id: "thread-1",
   title: "History",
-  defaultBranchId: "branch-1",
   workspace: null,
   createdAt: "2026-08-14T00:00:00.000Z",
   updatedAt: "2026-08-14T00:00:00.000Z",
@@ -20,7 +19,6 @@ function turn(ordinal: number): RuntimeTurnHistory {
   return {
     id: `turn-${ordinal}`,
     threadId: thread.id,
-    branchId: thread.defaultBranchId,
     ordinal,
     status: "completed",
     createdAt: `2026-08-14T00:00:0${ordinal}.000Z`,
@@ -62,14 +60,13 @@ describe("Runtime Thread history loader", () => {
     expect(listTurns).toHaveBeenCalledOnce();
     expect(listTurns).toHaveBeenCalledWith({
       threadId: thread.id,
-      branchId: thread.defaultBranchId,
       limit: 25,
     });
   });
 
   it("rejects a page that escapes the Thread scope or repeats a Turn", async () => {
     const escaped = vi.fn<IkarosRuntimeApi["listTurns"]>().mockResolvedValue({
-      turns: [{ ...turn(1), branchId: "branch-other" }],
+      turns: [{ ...turn(1), threadId: "thread-other" }],
       nextCursor: null,
       hasMore: false,
       snapshotSeq: 10,
@@ -107,7 +104,6 @@ describe("Runtime Thread history loader", () => {
     const existingOrdinals = new Set([3, 4]);
     const request = {
       threadId: thread.id,
-      branchId: thread.defaultBranchId,
       cursor: "older_page",
       previousSnapshotSeq: 11,
       existingTurnIds,
@@ -130,7 +126,6 @@ describe("Runtime Thread history loader", () => {
     });
     expect(listTurns).toHaveBeenCalledWith({
       threadId: thread.id,
-      branchId: thread.defaultBranchId,
       cursor: "older_page",
       limit: 25,
     });

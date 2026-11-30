@@ -283,7 +283,6 @@ def test_run_skill_snapshot_is_journaled_rebuilt_and_reopened(tmp_path: Path) ->
         prepared = prepare_turn(
             store,
             thread_id=ordinary.id,
-            branch_id=ordinary.default_branch_id,
             content="Use the Skill",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -292,7 +291,6 @@ def test_run_skill_snapshot_is_journaled_rebuilt_and_reopened(tmp_path: Path) ->
         workspace_prepared = prepare_turn(
             store,
             thread_id=workspace.id,
-            branch_id=workspace.default_branch_id,
             content="Use the same Skill",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -326,7 +324,6 @@ def test_prepare_turn_canonicalizes_unsorted_and_rejects_duplicate_skill_snapsho
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="Unsorted",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -338,7 +335,6 @@ def test_prepare_turn_canonicalizes_unsorted_and_rejects_duplicate_skill_snapsho
             prepare_turn(
                 store,
                 thread_id=thread.id,
-                branch_id=thread.default_branch_id,
                 content="Duplicate",
                 provider_id="scripted",
                 model_id="scripted-v1",
@@ -382,7 +378,6 @@ def test_client_request_retry_returns_before_rescanning_skills(tmp_path: Path) -
         )
         params = {
             "threadId": thread.id,
-            "branchId": thread.default_branch_id,
             "content": "Use demo",
             "providerId": "scripted",
             "modelId": "scripted-v1",

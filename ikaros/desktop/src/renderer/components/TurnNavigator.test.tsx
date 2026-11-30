@@ -27,7 +27,6 @@ function message(
 function turn(id: string, events: AgentEvent[]): Turn {
   return {
     id,
-    branchId: "branch-1",
     status: "completed",
     events,
   };

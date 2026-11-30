@@ -353,7 +353,6 @@ async def build_production_messages(database_path: Path) -> list[GoldenMessage]:
             )
             prepared = store.prepare_turn(
                 thread_id=thread.id,
-                branch_id=thread.default_branch_id,
                 content="/process.run golden",
                 run_config_template=frame,
                 client_request_id="golden-mailbox-followup",
@@ -406,7 +405,6 @@ async def build_production_messages(database_path: Path) -> list[GoldenMessage]:
             thread_params = {"limit": 25}
             turn_params = {
                 "threadId": thread.id,
-                "branchId": thread.default_branch_id,
                 "limit": 25,
             }
             memory_active_list_params = {
@@ -453,7 +451,6 @@ async def build_production_messages(database_path: Path) -> list[GoldenMessage]:
                     request_params=turn_params,
                     result=store.list_turn_page(
                         thread_id=thread.id,
-                        branch_id=thread.default_branch_id,
                         cursor=None,
                         limit=25,
                     ).to_wire(),
@@ -526,7 +523,6 @@ async def build_production_messages(database_path: Path) -> list[GoldenMessage]:
             )
             file_turn = store.prepare_turn(
                 thread_id=thread.id,
-                branch_id=thread.default_branch_id,
                 content="Write hello.txt",
                 run_config_template=file_frame,
             )
@@ -609,7 +605,6 @@ async def build_production_messages(database_path: Path) -> list[GoldenMessage]:
             )
             compact_turn = store.prepare_turn(
                 thread_id=thread.id,
-                branch_id=thread.default_branch_id,
                 content="Compact history",
                 run_config_template=compact_frame,
             )
@@ -661,7 +656,6 @@ async def build_production_messages(database_path: Path) -> list[GoldenMessage]:
             )
             child_turn = store.prepare_turn(
                 thread_id=child_thread.id,
-                branch_id=child_thread.default_branch_id,
                 content="Complete the golden child task",
                 run_config_template=child_frame,
             )
