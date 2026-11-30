@@ -9,11 +9,12 @@ from collections.abc import Awaitable, Callable, Mapping
 from typing import Any, Protocol
 
 from ..agent.scheduler import AgentCapacityError, AgentCapacityLease
+from ..agent_communication import AgentMessageKind, render_agent_message_content
 from ..agent_constants import AGENT_TASK_NAME_MAX_CHARS, MAX_WAIT_AGENT_TIMEOUT_MS
 from ..agent_identity import AgentIdentity, AgentThreadSnapshot
 from ..agent_notice import AGENT_NOTICE_STATUSES
 from ..cancellation import CancellationToken
-from ..domain import CommandOutcome, JsonObject
+from ..domain import CommandOutcome, JsonObject, PreparedTurn
 from ..run_input import RunConfig
 from ..storage.store import SqliteRuntimeStore
 from .models import AgentControlError
@@ -23,6 +24,7 @@ EnqueueRun = Callable[[str, AgentCapacityLease], Awaitable[None]]
 PublishEvent = Callable[[Any], Awaitable[None]]
 ReserveCapacity = Callable[[], AgentCapacityLease]
 CancelRun = Callable[[str], Awaitable[bool]]
+SteerRun = Callable[[str, str, str], Awaitable[bool]]
 
 AGENT_MAX_DEPTH_ENV = "IKAROS_SUBAGENT_MAX_DEPTH"
 DEFAULT_AGENT_MAX_DEPTH = 2
@@ -34,6 +36,7 @@ DEFAULT_CLOSE_TIMEOUT_SECONDS = 10.0
 
 class ThreadArchiver(Protocol):
     def archive(self, params: dict[str, Any]) -> CommandOutcome: ...
+    def unarchive(self, params: dict[str, Any]) -> CommandOutcome: ...
 
 
 def agent_depth_limit(environment: Mapping[str, str] | None = None) -> int:
@@ -74,6 +77,7 @@ class AgentControlService:
         enqueue: EnqueueRun,
         reserve_capacity: ReserveCapacity,
         cancel_run: CancelRun,
+        steer_run: SteerRun,
         threads: ThreadArchiver,
         registry: AgentRegistry | None = None,
         max_depth: int | None = None,
@@ -104,11 +108,12 @@ class AgentControlService:
         self._enqueue = enqueue
         self._reserve_capacity = reserve_capacity
         self._cancel_run = cancel_run
+        self._steer_run = steer_run
         self._threads = threads
         self._max_depth = resolved_depth
         self._max_active_per_run = max_active_per_run
         self._close_timeout_seconds = close_timeout_seconds
-        self._spawn_lock = asyncio.Lock()
+        self._start_lock = asyncio.Lock()
         self._terminal_events: dict[str, asyncio.Event] = {}
 
     @property
@@ -171,7 +176,7 @@ class AgentControlService:
         cancellation: CancellationToken,
     ) -> JsonObject:
         cancellation.raise_if_cancelled()
-        async with self._spawn_lock:
+        async with self._start_lock:
             cancellation.raise_if_cancelled()
             return await self._spawn_locked(
                 parent_run_id=parent_run_id,
@@ -235,6 +240,168 @@ class AgentControlService:
                 capacity=capacity,
                 cancellation=cancellation,
             )
+        except BaseException:
+            capacity.release()
+            raise
+
+    async def send_message(
+        self,
+        *,
+        caller_thread_id: str,
+        request_id: str,
+        target: str,
+        message: str,
+    ) -> JsonObject:
+        if not message.strip():
+            raise AgentControlError("invalid_arguments", "message must be non-empty")
+        record = self._registry.resolve(
+            caller_thread_id=caller_thread_id,
+            target=target,
+            include_closed=True,
+        )
+        content = self._communication_content(
+            caller_thread_id=caller_thread_id,
+            kind="message",
+            message=message,
+        )
+        client_request_id = f"agent-message:{request_id}:{record.thread_id}"
+        existing = (
+            self._store.find_steer_item(record.latest_run_id, client_request_id)
+            if record.latest_run_id is not None
+            else None
+        )
+        if existing is not None:
+            if existing["content"] != content:
+                raise AgentControlError(
+                    "agent_request_conflict",
+                    "Message request ID was already used with different content",
+                )
+            return self._message_payload(
+                record,
+                run_id=record.latest_run_id or "",
+                delivery="steered",
+            )
+        if record.closed:
+            raise AgentControlError("agent_closed", "Agent is closed")
+        if (
+            record.latest_run_id is None
+            or record.latest_run_status not in {"queued", "running"}
+        ):
+            raise AgentControlError(
+                "agent_not_running",
+                "Agent has no queued or running Run to receive a message",
+            )
+        accepted = await self._steer_run(
+            record.latest_run_id,
+            content,
+            client_request_id,
+        )
+        if not accepted:
+            raise AgentControlError(
+                "agent_not_running",
+                "Agent Run settled before the message could be delivered",
+            )
+        return self._message_payload(
+            record,
+            run_id=record.latest_run_id,
+            delivery="steered",
+        )
+
+    async def followup_task(
+        self,
+        *,
+        caller_thread_id: str,
+        parent_run_id: str,
+        request_id: str,
+        target: str,
+        message: str,
+        cancellation: CancellationToken,
+    ) -> JsonObject:
+        cancellation.raise_if_cancelled()
+        async with self._start_lock:
+            cancellation.raise_if_cancelled()
+            return await self._followup_task_locked(
+                caller_thread_id=caller_thread_id,
+                parent_run_id=parent_run_id,
+                request_id=request_id,
+                target=target,
+                message=message,
+                cancellation=cancellation,
+            )
+
+    async def _followup_task_locked(
+        self,
+        *,
+        caller_thread_id: str,
+        parent_run_id: str,
+        request_id: str,
+        target: str,
+        message: str,
+        cancellation: CancellationToken,
+    ) -> JsonObject:
+        if not message.strip():
+            raise AgentControlError("invalid_arguments", "message must be non-empty")
+        parent_config = self._store.get_run_config(parent_run_id)
+        record = self._registry.resolve(
+            caller_thread_id=caller_thread_id,
+            target=target,
+            include_closed=True,
+        )
+        thread = self._store.get_thread(record.thread_id).thread
+        content = self._communication_content(
+            caller_thread_id=caller_thread_id,
+            kind="task",
+            message=message,
+        )
+        client_request_id = f"agent-followup:{request_id}:{record.thread_id}"
+        existing = self._store.find_turn_by_client_request_id(
+            thread_id=record.thread_id,
+            branch_id=thread.default_branch_id,
+            content=content,
+            provider_id=parent_config.provider_id,
+            model_id=parent_config.model_id,
+            client_request_id=client_request_id,
+        )
+        if existing is not None:
+            return self._followup_payload(existing, record)
+        if self._store.thread_has_active_run(record.thread_id):
+            raise AgentControlError(
+                "agent_busy",
+                "Agent already has an active Run; use send_message for guidance "
+                "or wait for it to settle before starting a follow-up task",
+            )
+        try:
+            capacity = self._reserve_capacity()
+        except AgentCapacityError as error:
+            raise AgentControlError("agent_capacity_limit", str(error)) from error
+        try:
+            if record.closed:
+                outcome = self._threads.unarchive({"threadId": record.thread_id})
+                for event in outcome.events_after_ack:
+                    await self._publish(event)
+            prepared = self._store.prepare_turn(
+                thread_id=record.thread_id,
+                branch_id=thread.default_branch_id,
+                content=content,
+                run_config_template=parent_config.template,
+                client_request_id=client_request_id,
+            )
+            if not prepared.newly_created:
+                capacity.release()
+                return self._followup_payload(prepared, record)
+            for event in prepared.initial_events:
+                await self._publish(event)
+            self._terminal_events[prepared.run_id] = asyncio.Event()
+            try:
+                await self._enqueue(prepared.run_id, capacity)
+            except Exception as error:
+                capacity.release()
+                self._release_run(prepared.run_id)
+                raise AgentControlError(
+                    "agent_unavailable",
+                    f"Failed to enqueue follow-up Agent Run: {error}",
+                ) from error
+            return self._followup_payload(prepared, record)
         except BaseException:
             capacity.release()
             raise
@@ -446,6 +613,53 @@ class AgentControlService:
             role="worker",
             nickname=task_name,
         )
+
+    def _communication_content(
+        self,
+        *,
+        caller_thread_id: str,
+        kind: AgentMessageKind,
+        message: str,
+    ) -> str:
+        identity = self._store.agent_identity(caller_thread_id)
+        return render_agent_message_content(
+            kind=kind,
+            source_thread_id=caller_thread_id,
+            source_task_name=identity.path if identity is not None else "root",
+            message=message,
+        )
+
+    def _message_payload(
+        self,
+        record: AgentThreadSnapshot,
+        *,
+        run_id: str,
+        delivery: str,
+    ) -> JsonObject:
+        return {
+            "accepted": True,
+            "delivery": delivery,
+            "threadId": record.thread_id,
+            "runId": run_id,
+            "taskName": record.path,
+            "nickname": record.nickname,
+            "status": record.latest_run_status,
+        }
+
+    def _followup_payload(
+        self,
+        prepared: PreparedTurn,
+        record: AgentThreadSnapshot,
+    ) -> JsonObject:
+        return {
+            "accepted": True,
+            "threadId": prepared.thread_id,
+            "turnId": prepared.turn_id,
+            "runId": prepared.run_id,
+            "taskName": record.path,
+            "nickname": record.nickname,
+            "status": self._store.run_status(prepared.run_id),
+        }
 
     def _payload(self, record: AgentThreadSnapshot, *, timed_out: bool) -> JsonObject:
         payload = record.to_wire()

@@ -20,7 +20,7 @@ Skill 扩展和多 Provider 模型接入，不局限于编码场景。
 - [4. 桌面客户端](#4-桌面客户端)
 - [5. 界面交互细节](#5-界面交互细节)
 - [6. Runtime](#6-runtime)
-- [7. RPC 接口参考](#7-rpc-接口参考协议-13共-36-个方法)
+- [7. RPC 接口参考](#7-rpc-接口参考协议-15共-36-个方法)
 - [8. 数据库表结构（列级）](#8-数据库表结构列级)
 - [9. 数据目录](#9-数据目录)
 - [10. 验证与测试现状](#10-验证与测试现状)
@@ -35,8 +35,10 @@ Skill 扩展和多 Provider 模型接入，不局限于编码场景。
 - `ikaros/desktop/`：桌面客户端（React renderer + Electron main）
 - `runtime/`：Python Runtime
   - `src/ikaros_runtime/agent/`：Agent 循环、调度、上下文选择与压缩
+  - `src/ikaros_runtime/agent_control/`：持久化 Agent 控制面、target resolver 与生命周期编排
+  - `src/ikaros_runtime/agent_identity.py`：Agent tree 身份与 Thread latest-Run 快照
   - `src/ikaros_runtime/providers/`：Provider 注册表与 OpenAI 兼容适配器
-  - `src/ikaros_runtime/tools/`：21 个内建工具与进程管理
+  - `src/ikaros_runtime/tools/`：27 个内建工具与进程管理
   - `src/ikaros_runtime/storage/`：SQLite 存储、Journal、投影、维护命令
   - `src/ikaros_runtime/memory/`：Memory 存储与召回
   - `src/ikaros_runtime/skills/`：Skill 目录扫描与提示词
@@ -97,7 +99,7 @@ uv run --project runtime python -m ikaros_runtime.protocol.generate --check
 │  Python Runtime（单进程，asyncio）                                  │
 │  server ── protocol.router ── services（threads/turns/provider/…）  │
 │  agent.loop + scheduler ── providers（OpenAI 兼容适配器）           │
-│  tools（25 个）+ ProcessManager ── storage（SQLite/Journal/投影）   │
+│  tools（27 个）+ ProcessManager ── storage（SQLite/Journal/投影）   │
 │  memory（memory.db）· skills（目录扫描）· config（config.yaml）     │
 └─────────────────────────────────────────────────────────────────────┘
 ```
@@ -220,6 +222,7 @@ uv run --project runtime python -m ikaros_runtime.protocol.generate --check
 - `bootstrap.py` — 唯一生产组合根：取锁 → 路径 → 身份 → 配置 → 存储 → Memory →
   服务装配 → 启动 server；关闭时按序释放。
 - `agent_constants.py` — Agent 工具共享边界：任务名与 `wait_agent` 超时常量。
+- `agent_communication.py` — Agent-to-Agent 消息的模型可见包装（来源 Thread / taskName / kind / body，防 wrapper 注入）。
 - `agent_identity.py` — 持久化 `AgentIdentity`（父 Run / 父 Thread / path / depth / role / nickname）与 Agent Thread 快照。
 - `agent_notice.py` — 子 Agent 终态通知值对象与 `<subagent_notification>` fragment 渲染。
 - `cancellation.py` — 协作取消令牌（CancellationToken），供循环与工具共享。
@@ -299,7 +302,7 @@ uv run --project runtime python -m ikaros_runtime.protocol.generate --check
 - `generate.py` — 生成 `runtime-protocol.json` 与 Desktop 侧 TS 常量；支持 `--check`。
 - `jsonrpc.py` — JSON-RPC 信封与错误对象构造。
 - `router.py` — 方法派发：36 个 RPC → 各服务；错误码映射（-32602 / -32010 / -32020）。
-- `spec.py` — 协议注册表：版本 14、36 方法、16 事件、25 工具 ID（手工维护唯一来源）。
+- `spec.py` — 协议注册表：版本 15、36 方法、16 事件、27 工具 ID（手工维护唯一来源）。
 
 `providers/`：
 
@@ -376,7 +379,8 @@ uv run --project runtime python -m ikaros_runtime.protocol.generate --check
 `tools/`：
 
 - `__init__.py` — 工具注册与导出。
-- `agents.py` — `spawn_agent` / `wait_agent` / `list_agents` / `interrupt_agent` / `close_agent` 五个 Agent 控制工具。
+- `agents.py` — `spawn_agent` / `wait_agent` / `send_message` / `followup_task` /
+  `list_agents` / `interrupt_agent` / `close_agent` 七个 Agent 控制工具。
 - `artifacts.py` — 大工具结果落盘：>64 KiB 写
   `<runtime home>/artifacts/<threadId>/<itemId>.txt`，回填头部预览与 `read` 续读提示。
 - `core.py` — Tool 契约（含 `mutating` 并发标记）、ToolExecutionContext、参数精确校验原语。
@@ -410,14 +414,16 @@ uv run --project runtime python -m ikaros_runtime.protocol.generate --check
   取消令牌检查；含 glob / 正则编译。
 - `write.py` — `write`：临时文件 + SHA-256 校验 + fsync + 原子替换。
 
-`tests/`（Runtime 测试，共 53 个 Python 文件）：
+`tests/`（Runtime 测试，共 52 个测试模块、56 个 Python 文件）：
 
 - `__init__.py` — 测试包标记。
 - `golden_trace.py` — golden trace 加载与回放辅助。
 - `helpers.py` — 测试辅助：临时 Runtime home、fixture 构造。
 - `test_agent_context.py` — 上下文构建测试。
 - `test_agent.py` — Agent 循环行为测试。
+- `test_attachments.py` — 附件解析、图片内联与降级测试。
 - `test_compaction.py` — 裁剪与压缩测试。
+- `test_channels.py` — 通道配置、绑定与 outbox 测试。
 - `test_config_document.py` — config 文档读写与原子性测试。
 - `test_config.py` — 配置解析、版本与凭据测试。
 - `test_file_changes.py` — 文件变更捕获测试。
@@ -431,6 +437,7 @@ uv run --project runtime python -m ikaros_runtime.protocol.generate --check
 - `test_long_task_kernel.py` — 进程事实、重启边界与取消测试。
 - `test_maintenance.py` — check/backup/repair 测试。
 - `test_memory_recall.py` — Memory 召回整链路测试。
+- `test_memory_refinement.py` — 后台 Memory 精炼、游标与治理测试。
 - `test_memory_retrieval.py` — 召回算法与预算测试。
 - `test_memory_tool.py` — `memory` 工具 save / search / update / forget、幂等、
   revision、凭据拒绝与参数越界测试。
@@ -438,6 +445,7 @@ uv run --project runtime python -m ikaros_runtime.protocol.generate --check
 - `test_model_defaults.py` — 默认上下文窗口测试。
 - `test_model_input_pipeline.py` — RunConfig → StepInput 流水线测试。
 - `test_model_input.py` — 输入快照校验测试。
+- `test_multimodal_input.py` — 多模态输入与附件能力测试。
 - `test_openai_compatible.py` — 适配器、流式、重试与错误归一测试。
 - `test_paths.py` — Runtime home 路径测试。
 - `test_process_manager.py` — 进程管理器与平台行为测试。
@@ -446,16 +454,26 @@ uv run --project runtime python -m ikaros_runtime.protocol.generate --check
 - `test_protocol_contract.py` — 协议契约与生成物测试。
 - `test_protocol_router.py` — 方法派发与错误码测试。
 - `test_runtime_lock.py` — 单实例锁测试。
+- `test_scheduler_concurrency.py` — worker 池、同 Thread 串行与恢复调度测试。
 - `test_schema.py` — schema 20 校验测试。
+- `test_search_tools.py` — glob / grep / list 检索工具测试。
+- `test_security.py` — 凭据、安全响应与脱敏边界测试。
 - `test_server.py` — WebSocket 服务与连接测试。
 - `test_skills.py` — Skill 目录扫描与诊断测试。
 - `test_storage.py` — 存储、Journal 与投影测试。
+- `test_subagent.py` — Agent spawn / messaging / follow-up / lifecycle 测试。
+- `test_telegram_client.py` — Telegram Bot API 客户端测试。
+- `test_telegram_format.py` — Telegram 文本与 4,096-unit 分片测试。
 - `test_thread_catalog.py` — 目录分页与游标测试。
 - `test_thread_history.py` — 回合历史分页测试。
 - `test_thread_messaging.py` — 会话管理工具测试（创建/改名/归档幂等、非阻塞与 wait、
   目标忙、归档目标、hop 上限、凭据拦截、取消传播）。
 - `test_thread_read.py` — 跨 Thread 目录与切片测试（分页 / 锚点 / 截断 / 越界 / 不存在 / 隔离）。
+- `test_thread_titles.py` — 自动标题生成与幂等/跳过规则测试。
+- `test_tool_artifacts.py` — 大工具结果落盘与 artifact 引用测试。
+- `test_tool_parallelism.py` — 同 Run 工具读/写闸门与结果顺序测试。
 - `test_tools.py` — 文件工具（read/write/edit）测试。
+- `test_workspaces.py` — 项目/托管工作区分配与恢复测试。
 
 ### 3.3 ikaros/desktop/（Electron 桌面客户端）
 
@@ -868,9 +886,9 @@ Electron main 在 `ipc.ts` 中注册全部通道：
 
 ### 6.2 协议与 RPC
 
-- 协议版本 14，JSON-RPC 2.0，服务名 `ikaros-runtime`；初始化方法 `initialize`，
+- 协议版本 15，JSON-RPC 2.0，服务名 `ikaros-runtime`；初始化方法 `initialize`，
   事件通知方法 `event`。
-- 规模：36 个 post-initialize RPC 方法、16 种持久化事件类型、25 个 provider
+- 规模：36 个 post-initialize RPC 方法、16 种持久化事件类型、27 个 provider
   工具 ID；由 `protocol/spec.py` 生成 `runtime-protocol.json` 与 Desktop 字面量
   联合类型；两端共用 `golden-trace.json`（约 165 KB）做协议回归。
 - RPC 方法清单：
@@ -919,7 +937,7 @@ Electron main 在 `ipc.ts` 中注册全部通道：
   - `storage backup`：SQLite Backup API（包含已提交 WAL），拒绝覆盖目标；
   - `storage repair-projections`：先产出修复前备份，再在单事务里重建派生表。
 - 数据策略：只支持当前格式（config 2 / state schema 20 / Journal 13 / channel 1 /
-  protocol 14 / memory 3）；不兼容的开发数据以"需要重置"错误失败，需要显式重建；
+  protocol 15 / memory 3）；不兼容的开发数据以"需要重置"错误失败，需要显式重建；
   更新代码不会动配置、Skills 与桌面偏好，`memory.db` 只在 schema 版本不符时
   要求显式重置。
 
@@ -961,6 +979,14 @@ Electron main 在 `ipc.ts` 中注册全部通道：
 - 子 Run 终态写入 `agent.notice` Journal 事件与 `agent_notices` 投影，并在父 Thread
   的下一轮上下文中以 `<subagent_notification>` fragment 出现；父 Run 关系同样来自
   持久化身份，Runtime 重启后仍可定位通知与 Agent tree。普通收集仍可用 `thread_read`。
+- Agent 通信：`send_message` 面向已有 queued/running Run，把 source Thread/taskName
+  包装后的消息持久化为 `run.steered`，下一模型输入可见；同一工具调用重放幂等。
+  `followup_task` 面向 idle Agent 或 closed Agent：先预留 scheduler capacity，再创建
+  新 Turn/Run；closed Thread 会先显式恢复。目标 active 时返回 `agent_busy`，没有容量时
+  返回 `agent_capacity_limit`。
+- 当前通信边界：`send_message` 不创建 idle/closed Agent 的延迟 mailbox；需要启动新工作
+  时使用 `followup_task`。Agent 消息与 completion notice 都是模型可见的 contextual data，
+  不能覆盖 Runtime 指令或工具权限。
 - 无总模型调用次数/时长上限；可手动取消；单次 Provider 请求有超时；资源清理
   有界。
 - 失败/取消的 Run 向后续对话提供：已持久化的工具结果 + 独立的 Runtime 状态块
@@ -1032,7 +1058,7 @@ Electron main 在 `ipc.ts` 中注册全部通道：
 - Model 发现：`/models` 响应体 ≤ 1 MB、最多解析 1,000 条；发现请求也使用相同的
   超时与错误分类。
 
-### 6.9 内建工具（25 个）
+### 6.9 内建工具（27 个）
 
 | 工具 | 参数 | 限制与行为 |
 | --- | --- | --- |
@@ -1058,6 +1084,8 @@ Electron main 在 `ipc.ts` 中注册全部通道：
 | `memory` | `action`（`save` / `search` / `update` / `forget`）。save：`content`（≤2,048 字符）、`kind`（fact / preference / relationship / project）、`scope`（global / workspace）；search：`query`（非空）、可选 `limit`（1–8，默认 5）；update：`memoryId` + `content`（不得改 kind/scope）；forget：`memoryId` | save/update 复用 `memory.create` / `memory.correct` 的校验、凭据保护、来源捕获与幂等路径：`clientRequestId` 由工具调用 Item ID 派生，来源指向触发本次 Run 的 User Item（工具调用 Item 尚未结算），workspace scope 的 key 由 Runtime 从 Run 的 Workspace 派生；search 复用 `MemoryRetriever`，只读且不改变每 Run 冻结的召回集合，返回 id / kind / scope / revision / content，正文总量 ≤6,000 字符，超限显式截断；forget 按 ID 追加内容抹除墓碑，删除只由显式 forget 触发 |
 | `spawn_agent` | `message`（非空字符串）、`task_name`（1–200 字符） | 先预留 scheduler 子 Agent 槽位，再创建 origin=`agent` 的子 Thread + 子 Run；受理后立即返回 `taskName` / `nickname` / `threadId` / `runId` / `status`。父 Run 完成或取消不撤回已受理子 Run；每个父 Run 的 active-child 配额（4）从 SQLite 计算；无容量返回 `agent_capacity_limit`；嵌套深度由 `IKAROS_SUBAGENT_MAX_DEPTH` 控制（默认 2、范围 1–8）；同一工具调用重放幂等 |
 | `wait_agent` | `target`、可选 `timeoutMs`（1–300,000，默认 30,000） | 按统一 Agent target 等待最新 Run 进入终态；返回当前 status、summary 与 `timedOut`，超时不取消子 Run；等待期间只让出事件循环，不伪造完成 |
+| `send_message` | `target`、`message`（非空字符串） | 给已有 queued/running Run 的 Agent 发送 guidance；消息持久化为 `run.steered`，不创建新 Turn；目标 idle/closed 时分别返回 `agent_not_running` / `agent_closed`；同一工具调用重放幂等 |
+| `followup_task` | `target`、`message`（非空字符串） | 为 idle Agent 创建新 Turn/Run，或先恢复 closed Agent Thread 再启动；目标 active 返回 `agent_busy`，无 scheduler 容量返回 `agent_capacity_limit`；同一工具调用重放幂等 |
 | `list_agents` | 可选 `pathPrefix` | 列出当前 root Agent tree 的 live Agent（未归档），返回 threadId / parentRunId / parentThreadId / taskName / nickname / latestRunId / status；pathPrefix 接受 canonical 或 caller-relative task path |
 | `interrupt_agent` | `target` | 只取消目标 Agent 的当前 queued/running Run，Thread 与历史保留；终态 Run 返回 `interrupted: false`，closed Agent 显式报错 |
 | `close_agent` | `target` | 取消目标及后代的活动 Run，再归档整个子树，保留 Thread/Item/notice 历史；重复调用幂等，返回 `closedAgentIds` 与 `alreadyClosed` |
@@ -1461,7 +1489,7 @@ Process              running ──▶ exited / terminated
   （Provider 可能先完成）。
 - 历史 Tool 调用永不自动重放；`unknown` 进程必须在新 Turn 中重新检查。
 
-## 7. RPC 接口参考（协议 14，共 36 个方法）
+## 7. RPC 接口参考（协议 15，共 36 个方法）
 
 通用约定：
 
@@ -2312,19 +2340,19 @@ CREATE VIRTUAL TABLE memory_fts USING fts5(
 
 | 项目 | 状态 |
 | --- | --- |
-| Runtime 离线基线 | pytest 1004 passed / 2 skipped（WSL Linux）；Windows 本机 924 passed，失败均为已知平台差异（file.preview 换行、Golden Trace 仅 POSIX 生成校验） |
-| Desktop 离线基线 | Vitest 538 passed / 1 skipped |
-| 静态检查 | Ruff、strict mypy（src+tests）、协议生成检查、Desktop typecheck、生产构建 全部通过；Golden Trace 在 POSIX 环境生成与校验 |
+| Runtime 离线基线 | pytest 1016 passed / 2 skipped（WSL Linux）；Windows 定向 187 passed（server / Agent control / schema / protocol / history） |
+| Desktop 离线基线 | Vitest 541 passed / 1 skipped |
+| 静态检查 | Ruff、strict mypy（src+tests）、协议生成检查、Golden Trace 检查、Desktop typecheck 与生产构建全部通过 |
 | 真实 DeepSeek | 3 个简单 Run 跑通（含工具调用与状态落盘，0 次压缩） |
 | 长任务验收 | 30+ 步、2+ 次压缩、1 MiB 输出、64 并发、断线重连、Windows/Linux 实机：待完成 |
 
-离线基线对应 2026-11-02 代码状态（PR #174 与 Runtime payload 路径清理批次集成后的结果）。Windows 上
-`test_file_preview.py`、golden trace 回放与 `test_file_changes.py` 存在 CRLF /
-路径分隔符 / 环境上限等平台差异，基线以 Linux 为准。
+离线基线对应 2026-11-30 当前工作树（Agent messaging / follow-up 批次）。Windows
+全量仍受 `test_file_preview.py`、`test_file_changes.py` 的 CRLF / 路径分隔符 /
+环境上限等既有平台差异影响，因此跨平台基线以 WSL Linux 全量结果为准。
 
 ### 10.1 测试布局
 
-- Runtime：`runtime/tests/` 共 53 个测试文件，覆盖 agent 循环、上下文与压缩、
+- Runtime：`runtime/tests/` 共 52 个测试模块（目录共 56 个 Python 文件），覆盖 agent 循环、上下文与压缩、
   存储与 schema、协议契约与路由、Provider 适配、进程管理、工具、Memory 召回、
   Skills、服务器与运行时锁；测试使用隔离的临时 Runtime home。
 - Desktop：Vitest（`ikaros/desktop/src` 内 `*.test.ts(x)`），包含协议解析、
@@ -2386,9 +2414,9 @@ pytest / 协议生成检查）与 Desktop `pnpm check`，说明见 AGENTS.md 第
   主窗口时不发送；
 - Telegram 通道：单用户私聊、固定 `Telegram` Thread、long polling、文本消息；
   暂不支持群组、附件、webhook 与 headless 常驻；
-- 子 Agent 支持 spawn / wait / list / interrupt / close，深度由
-  `IKAROS_SUBAGENT_MAX_DEPTH` 控制（默认 2）；尚未补齐 dedicated `send_message` /
-  `followup_task` mailbox，以及子 Agent 的模型与思考强度覆盖；
+- 子 Agent 支持 spawn / wait / send / followup / list / interrupt / close，深度由
+  `IKAROS_SUBAGENT_MAX_DEPTH` 控制（默认 2）；尚未补齐 idle/closed Agent 的
+  queue-only 离线 mailbox，以及子 Agent 的模型与思考强度覆盖；
 - cron 与主动唤醒任务；
 - 附件内容内联（当前只把选中文件的绝对路径追加到消息）、Web/浏览器/桌面操作工具；
 - MCP、插件与第三方工具生态；
@@ -2469,9 +2497,9 @@ uv run --project runtime python -m ikaros_runtime storage repair-projections
 | Provider | 重试 | 请求 ≤4 次、流 ≤5 次；基础退避 0.2 秒、×2、抖动 0.9–1.1、上限 5 秒 |
 | Provider | 解析上限 | SSE 事件/工具参数/reasoning 各 ≤1,000,000 字符 |
 | Provider | 模型发现 | 响应 ≤1 MB、≤1,000 个 model |
-| 协议 | 版本/规模 | protocol 14；36 方法；16 事件；25 工具 |
+| 协议 | 版本/规模 | protocol 15；36 方法；16 事件；27 工具 |
 | 工具 | spawn_agent | 先预留 scheduler 槽位；受理即返回；父 Run 完成或取消不撤回；每父 Run 最多 4 个存活子 Run；无容量 `agent_capacity_limit`；深度上限 `IKAROS_SUBAGENT_MAX_DEPTH` 默认 2、范围 1–8；`task_name` ≤200 字符 |
-| 工具 | wait_agent / list_agents / interrupt_agent / close_agent | `wait_agent` 默认 30,000、范围 1–300,000 且超时不取消；`list_agents` 支持 pathPrefix；`interrupt_agent` 仅取消当前 Run；`close_agent` 关闭子树且幂等 |
+| 工具 | Agent messaging / lifecycle | `send_message` 只投递给 queued/running Run；`followup_task` 启动 idle 或恢复 closed Agent；`wait_agent` 默认 30,000、范围 1–300,000；`list_agents` 支持 pathPrefix；`interrupt_agent` 只取消当前 Run；`close_agent` 关闭子树且幂等 |
 | 工具 | thread_create / thread_rename / thread_archive | 与 RPC 共用 `ThreadService` 校验；`title` ≤200 字符；`workspace` 为已存在绝对目录，缺省继承调用方 project；重放幂等，重复状态 `changed=false` |
 | 工具 | thread_send | 默认非阻塞；`wait=true` 内联等待并返回最终回答；hop 上限 3；正文 ≤32,768 字符；目标忙 `thread_busy`、归档 `thread_archived` |
 | 存储 | 版本 | state schema 20；Journal 13；memory 3；config 2；channel 1 |

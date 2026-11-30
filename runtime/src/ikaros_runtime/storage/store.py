@@ -2389,7 +2389,7 @@ class SqliteRuntimeStore:
             status = self._connection.execute(
                 "SELECT status FROM runs WHERE id = ?", (run_id,)
             ).fetchone()
-            if status is None or status["status"] != "running":
+            if status is None or status["status"] not in {"queued", "running"}:
                 raise LookupError("run is no longer active")
             existing = self.find_steer_item(run_id, request_id)
             if existing is not None:

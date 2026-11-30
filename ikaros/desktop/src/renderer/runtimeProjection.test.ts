@@ -1646,7 +1646,12 @@ describe("Agent completion notices", () => {
     const agentItem = (
       id: string,
       kind: "tool_call" | "tool_result",
-      toolName: "list_agents" | "interrupt_agent" | "close_agent",
+      toolName:
+        | "send_message"
+        | "followup_task"
+        | "list_agents"
+        | "interrupt_agent"
+        | "close_agent",
       data: Record<string, unknown>,
       status = "completed",
     ) => ({
@@ -1708,6 +1713,38 @@ describe("Agent completion notices", () => {
           "failed",
         ),
       }),
+      event(8, "item.completed", "turn-agent-control", "run-agent-control", "call-send", {
+        item: agentItem("call-send", "tool_call", "send_message", {
+          callId: "provider-call-send",
+          arguments: { target: "thread-child", message: "Focus on verification" },
+        }),
+      }),
+      event(9, "item.completed", "turn-agent-control", "run-agent-control", "result-send", {
+        item: agentItem("result-send", "tool_result", "send_message", {
+          callId: "provider-result-send",
+          toolCallItemId: "call-send",
+          result: { accepted: true, delivery: "steered", output: "Delivered guidance" },
+        }),
+      }),
+      event(10, "item.completed", "turn-agent-control", "run-agent-control", "call-followup", {
+        item: agentItem("call-followup", "tool_call", "followup_task", {
+          callId: "provider-call-followup",
+          arguments: { target: "root/research", message: "Run another task" },
+        }),
+      }),
+      event(11, "item.completed", "turn-agent-control", "run-agent-control", "result-followup", {
+        item: agentItem(
+          "result-followup",
+          "tool_result",
+          "followup_task",
+          {
+            callId: "provider-result-followup",
+            toolCallItemId: "call-followup",
+            result: { errorCode: "agent_busy", output: "Agent already has an active Run" },
+          },
+          "failed",
+        ),
+      }),
     ]);
 
     const projected = thread?.branches[0]?.turns[0]?.events ?? [];
@@ -1715,6 +1752,8 @@ describe("Agent completion notices", () => {
       { toolName: "list_agents", label: { source: "app", kind: "tool.listAgents" } },
       { toolName: "interrupt_agent", label: { source: "app", kind: "tool.interruptAgent" } },
       { toolName: "close_agent", label: { source: "app", kind: "tool.closeAgent" } },
+      { toolName: "send_message", label: { source: "app", kind: "tool.sendMessage" } },
+      { toolName: "followup_task", label: { source: "app", kind: "tool.followupTask" } },
     ]);
     expect(projected.filter((item) => item.type === "tool_result")).toMatchObject([
       { toolName: "list_agents", summary: { source: "app", kind: "result.agentListed" } },
@@ -1726,6 +1765,15 @@ describe("Agent completion notices", () => {
         toolName: "close_agent",
         status: "error",
         summary: { source: "app", kind: "result.agentCloseFailed" },
+      },
+      {
+        toolName: "send_message",
+        summary: { source: "app", kind: "result.agentMessageSent" },
+      },
+      {
+        toolName: "followup_task",
+        status: "error",
+        summary: { source: "app", kind: "result.agentFollowupFailed" },
       },
     ]);
   });

@@ -53,6 +53,7 @@ from .thread_titles import ThreadTitleService
 from .tools import (
     CloseAgentTool,
     EditTool,
+    FollowupTaskTool,
     GlobTool,
     GrepTool,
     HistoryReadTool,
@@ -68,6 +69,7 @@ from .tools import (
     ProcessWaitTool,
     ProcessWriteTool,
     ReadTool,
+    SendMessageTool,
     SpawnAgentTool,
     ThreadArchiveTool,
     ThreadCreateTool,
@@ -184,6 +186,7 @@ class RuntimeApplication:
             enqueue=self._enqueue_agent_run,
             reserve_capacity=self._reserve_agent_capacity,
             cancel_run=self._scheduler_cancel_run,
+            steer_run=self._scheduler_steer_run,
             threads=self.threads,
         )
         tool_executor = ToolExecutor(
@@ -217,6 +220,8 @@ class RuntimeApplication:
                     ),
                     SpawnAgentTool(self._agent_control),
                     WaitAgentTool(self._agent_control),
+                    SendMessageTool(self._agent_control),
+                    FollowupTaskTool(self._agent_control),
                     ListAgentsTool(self._agent_control),
                     InterruptAgentTool(self._agent_control),
                     CloseAgentTool(self._agent_control),
@@ -363,6 +368,14 @@ class RuntimeApplication:
 
     async def _scheduler_cancel_run(self, run_id: str) -> bool:
         return await self._scheduler.cancel(run_id)
+
+    async def _scheduler_steer_run(
+        self,
+        run_id: str,
+        content: str,
+        request_id: str,
+    ) -> bool:
+        return await self._scheduler.steer(run_id, content, request_id)
 
     async def _enqueue_thread_run(self, run_id: str) -> None:
         """Hand a delivered Turn to the scheduler for independent execution."""

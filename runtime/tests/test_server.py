@@ -2944,6 +2944,8 @@ async def test_openai_fake_endpoint_runs_the_production_file_tool_chain(
             "memory": {"action"},
             "spawn_agent": {"message", "task_name"},
             "wait_agent": {"target"},
+            "send_message": {"target", "message"},
+            "followup_task": {"target", "message"},
             "list_agents": set(),
             "interrupt_agent": {"target"},
             "close_agent": {"target"},
