@@ -20,7 +20,7 @@ Skill 扩展和多 Provider 模型接入，不局限于编码场景。
 - [4. 桌面客户端](#4-桌面客户端)
 - [5. 界面交互细节](#5-界面交互细节)
 - [6. Runtime](#6-runtime)
-- [7. RPC 接口参考](#7-rpc-接口参考协议-16共-36-个方法)
+- [7. RPC 接口参考](#7-rpc-接口参考协议-17共-37-个方法)
 - [8. 数据库表结构（列级）](#8-数据库表结构列级)
 - [9. 数据目录](#9-数据目录)
 - [10. 验证与测试现状](#10-验证与测试现状)
@@ -302,8 +302,8 @@ uv run --project runtime python -m ikaros_runtime.protocol.generate --check
 - `__init__.py` — 包标记。
 - `generate.py` — 生成 `runtime-protocol.json` 与 Desktop 侧 TS 常量；支持 `--check`。
 - `jsonrpc.py` — JSON-RPC 信封与错误对象构造。
-- `router.py` — 方法派发：36 个 RPC → 各服务；错误码映射（-32602 / -32010 / -32020）。
-- `spec.py` — 协议注册表：版本 16、36 方法、16 事件、27 工具 ID（手工维护唯一来源）。
+- `router.py` — 方法派发：37 个 RPC → 各服务；错误码映射（-32602 / -32010 / -32020）。
+- `spec.py` — 协议注册表：版本 17、37 方法、16 事件、27 工具 ID（手工维护唯一来源）。
 
 `providers/`：
 
@@ -552,6 +552,7 @@ uv run --project runtime python -m ikaros_runtime.protocol.generate --check
 `src/renderer/components/`（界面组件）：
 
 - `AppearanceSettings.tsx` — 外观设置：主题、颜色、字体、侧边栏、动效。
+- `AgentTree.tsx` — ThreadPanel 内的 Agent 树：按深度展示完整根树、状态与执行配置，点击切换子会话。
 - `ArchivedThreadsDialog.tsx` — 归档对话管理对话框（取消归档、空态、错误态）。
 - `Composer.tsx` — 输入框：发送/停止、补充指令（steer）、草稿、图片/文件附件
   （缩略图、删除、拖入与粘贴）、“文件和文件夹”菜单、模型选择与运行状态提示。
@@ -575,6 +576,7 @@ uv run --project runtime python -m ikaros_runtime.protocol.generate --check
 - `SkillsSettings.tsx` — Skills 设置：列表、诊断、启用开关。
 - `ThemePreview.tsx` — 主题预览卡与代码 diff 预览。
 - `TitleBar.tsx` — 自定义标题栏与窗口控制（最小化/最大化/关闭）。
+- `ThreadPanel.tsx` — 右侧对话面板：会话标题、Agent 树、主视图打开、关闭与宽度拖拽。
 - `TurnNavigator.tsx` — 回合导航条：锚点计算与键盘导航。
 - `ui.tsx` — 基础 UI 原语：cx、IconButton、Markdown、MenuItem。
 
@@ -602,8 +604,8 @@ uv run --project runtime python -m ikaros_runtime.protocol.generate --check
 - `renderer/components/*.test.tsx` — 各界面组件测试：AppearanceSettings、
   ArchivedThreadsDialog、Composer、ConversationHeader、CreateProjectDialog、
   EventCard、EventFeed、FilePanel、MemorySettings、ProfileSettings、
-  RuntimeRunProgress、RuntimeStatusBanner、RuntimeTurnOutcome、SearchDialog、
-  SettingsPage、Sidebar、SkillsSettings、TitleBar、TurnNavigator、ui。
+  AgentTree、RuntimeRunProgress、RuntimeStatusBanner、RuntimeTurnOutcome、
+  SearchDialog、SettingsPage、Sidebar、SkillsSettings、TitleBar、TurnNavigator、ui。
 
 ## 4. 桌面客户端
 
@@ -646,6 +648,9 @@ uv run --project runtime python -m ikaros_runtime.protocol.generate --check
 - 归档规则：存在 queued/running Run 的 Thread 拒绝归档；已归档 Thread 不能发起
   新 Turn；取消归档后恢复。
 - 搜索：先加载活动 Thread 目录，再在渲染端按标题过滤；不搜索消息正文。
+- Agent tree：从 ThreadPanel 当前根/子 Thread 通过 `agent.tree` 加载完整根树；
+  节点按 depth/taskName 稳定排序，显示运行状态、模型、reasoning 与关闭态，点击即可
+  切换面板 Thread。子 Agent Thread 仍不进入主侧栏。
 - 冷启动：只读活动目录与其事件水位线，然后增量追赶；不重放整个 Journal。
 
 ### 4.3 Projects 与 Workspace
@@ -887,14 +892,14 @@ Electron main 在 `ipc.ts` 中注册全部通道：
 
 ### 6.2 协议与 RPC
 
-- 协议版本 16，JSON-RPC 2.0，服务名 `ikaros-runtime`；初始化方法 `initialize`，
+- 协议版本 17，JSON-RPC 2.0，服务名 `ikaros-runtime`；初始化方法 `initialize`，
   事件通知方法 `event`。
-- 规模：36 个 post-initialize RPC 方法、16 种持久化事件类型、27 个 provider
+- 规模：37 个 post-initialize RPC 方法、16 种持久化事件类型、27 个 provider
   工具 ID；由 `protocol/spec.py` 生成 `runtime-protocol.json` 与 Desktop 字面量
   联合类型；两端共用 `golden-trace.json`（约 165 KB）做协议回归。
 - RPC 方法清单：
   `thread.create` / `thread.rename` / `thread.archive` / `thread.unarchive` /
-  `thread.get` / `thread.list` / `turn.start` / `turn.list` / `run.cancel` /
+  `thread.get` / `thread.list` / `agent.tree` / `turn.start` / `turn.list` / `run.cancel` /
   `run.steer` / `event.replay` / `provider.list` / `provider.configure` /
   `provider.discover_models` / `provider.disconnect` / `provider.remove` /
   `model.list` / `model.set_enabled` / `model.set_limits` / `skill.list` /
@@ -938,7 +943,7 @@ Electron main 在 `ipc.ts` 中注册全部通道：
   - `storage backup`：SQLite Backup API（包含已提交 WAL），拒绝覆盖目标；
   - `storage repair-projections`：先产出修复前备份，再在单事务里重建派生表。
 - 数据策略：只支持当前格式（config 2 / state schema 21 / Journal 14 / channel 1 /
-  protocol 16 / memory 3）；不兼容的开发数据以"需要重置"错误失败，需要显式重建；
+  protocol 17 / memory 3）；不兼容的开发数据以"需要重置"错误失败，需要显式重建；
   更新代码不会动配置、Skills 与桌面偏好，`memory.db` 只在 schema 版本不符时
   要求显式重置。
 
@@ -1496,7 +1501,7 @@ Process              running ──▶ exited / terminated
   （Provider 可能先完成）。
 - 历史 Tool 调用永不自动重放；`unknown` 进程必须在新 Turn 中重新检查。
 
-## 7. RPC 接口参考（协议 16，共 36 个方法）
+## 7. RPC 接口参考（协议 17，共 37 个方法）
 
 通用约定：
 
@@ -1520,6 +1525,7 @@ Process              running ──▶ exited / terminated
 | `thread.unarchive` | `threadId` | `{ thread, changed, event\|null }` |
 | `thread.get` | `threadId` | `{ thread, snapshotSeq }` |
 | `thread.list` | `cursor?`；`limit?`（1–100，默认 50）；`archived?`（默认 false） | `{ threads, nextCursor, hasMore, snapshotSeq }` |
+| `agent.tree` | `threadId`（根或任意子 Thread） | `{ rootThreadId, rootThread, agents }`；agents 按路径稳定排序，包含已关闭 Agent，并带父子关系、taskName、depth、role/nickname、latest Run 状态及冻结的 provider/model/reasoning 配置 |
 
 ### 7.2 回合、Run 与事件
 
@@ -1570,7 +1576,7 @@ Process              running ──▶ exited / terminated
 | `channel.test` | `channelId:"telegram"`；可选临时 `token` / `proxy` | `{ ok, reasonCode, bot\|null }`；不持久化临时凭据 |
 | `channel.resetBinding` | `channelId:"telegram"` | `{ channel }`（清除 owner、游标与待发送队列，保留 token） |
 | `runtime.shutdown` | 无 | `{ accepted: true }`（ACK 后干净关闭） |
-| `initialize`（连接首帧） | 无参数 | `{ protocolVersion: 13, server: {name:"ikaros-runtime", version:"0.1.0"} }` |
+| `initialize`（连接首帧） | 无参数 | `{ protocolVersion: 17, server: {name:"ikaros-runtime", version:"0.1.0"} }` |
 
 补充说明：
 
@@ -1583,7 +1589,7 @@ Process              running ──▶ exited / terminated
 
 ### 7.6 事件类型与载荷
 
-事件信封（所有事件）：`seq`（≥1，单调递增）、`schemaVersion`（=12）、`type`、
+事件信封（所有事件）：`seq`（≥1，单调递增）、`schemaVersion`（=14）、`type`、
 `threadId` / `branchId` / `turnId` / `runId` / `itemId`（按作用域可空）、
 `timestamp`、`payload`。非空的 `turnId` / `runId` / `itemId` 必须在 `payload`
 中以同值镜像出现；为空的键不得出现在 `payload` 中。
@@ -1616,11 +1622,11 @@ Process              running ──▶ exited / terminated
 initialize（完整信封）：
 
 ```json
-{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":7}}
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":17}}
 ```
 
 ```json
-{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":7,"server":{"name":"ikaros-runtime","version":"0.1.0"}}}
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":17,"server":{"name":"ikaros-runtime","version":"0.1.0"}}}
 ```
 
 会话与目录：
@@ -1632,14 +1638,14 @@ initialize（完整信封）：
             "workspace":{"id":"workspace_0123…cdef","name":"2026-10-01 10:00","kind":"managed",
                          "rootUri":"/home/<user>/Documents/Ikaros/2026-10-01/100000-0123cdef"},
             "createdAt":"2026-10-01T10:00:00.000Z","updatedAt":"2026-10-01T10:00:00.000Z","archivedAt":null},
-   "event":{"seq":1,"schemaVersion":12,"type":"thread.created","threadId":"thread_0123…cdef","branchId":"branch_0123…cdef",
+   "event":{"seq":1,"schemaVersion":14,"type":"thread.created","threadId":"thread_0123…cdef","branchId":"branch_0123…cdef",
             "turnId":null,"runId":null,"itemId":null,"timestamp":"2026-10-01T10:00:00.000Z",
             "payload":{"thread":"(同上)","branch":{"id":"branch_0123…cdef","threadId":"thread_0123…cdef",
                       "createdAt":"2026-10-01T10:00:00.000Z","isDefault":true},"clientRequestId":"req-1"}}}
 
 // thread.rename（archive / unarchive 仅需 threadId）
 {"threadId":"thread_0123…cdef","title":"改个名字"}
-→ {"thread":{…},"changed":true,"event":{"seq":2,"schemaVersion":12,"type":"thread.renamed",…}}
+→ {"thread":{…},"changed":true,"event":{"seq":2,"schemaVersion":14,"type":"thread.renamed",…}}
 
 // thread.get
 {"threadId":"thread_0123…cdef"}
@@ -1679,7 +1685,7 @@ initialize（完整信封）：
 
 // event.replay
 {"afterSeq":100,"limit":500}
-→ {"events":[{"seq":101,"schemaVersion":12,"type":"item.delta","threadId":"…","branchId":"…",
+→ {"events":[{"seq":101,"schemaVersion":14,"type":"item.delta","threadId":"…","branchId":"…",
               "turnId":"…","runId":"…","itemId":"item_0123…cdef","timestamp":"…",
               "payload":{"delta":"你"}}],
    "latestSeq":101,"nextAfterSeq":101,"hasMore":false}
@@ -2347,8 +2353,8 @@ CREATE VIRTUAL TABLE memory_fts USING fts5(
 
 | 项目 | 状态 |
 | --- | --- |
-| Runtime 离线基线 | pytest 1020 passed / 2 skipped（WSL Linux）；Windows 定向 383 passed（server / Agent control / schema / protocol / history） |
-| Desktop 离线基线 | Vitest 541 passed / 1 skipped |
+| Runtime 离线基线 | pytest 1023 passed / 2 skipped（WSL Linux）；Windows 定向 250 passed（server / Agent control / schema / protocol / history） |
+| Desktop 离线基线 | Vitest 547 passed / 1 skipped（51 个测试文件） |
 | 静态检查 | Ruff、strict mypy（src+tests）、协议生成检查、Golden Trace 检查、Desktop typecheck 与生产构建全部通过 |
 | 真实 DeepSeek | 3 个简单 Run 跑通（含工具调用与状态落盘，0 次压缩） |
 | 长任务验收 | 30+ 步、2+ 次压缩、1 MiB 输出、64 并发、断线重连、Windows/Linux 实机：待完成 |
@@ -2505,7 +2511,7 @@ uv run --project runtime python -m ikaros_runtime storage repair-projections
 | Provider | 解析上限 | SSE 事件/工具参数/reasoning 各 ≤1,000,000 字符 |
 | Provider | Run 快照 | provider/model/contextWindow/effective reasoning 进入 public fingerprint；运行中配置变化触发 drift |
 | Provider | 模型发现 | 响应 ≤1 MB、≤1,000 个 model |
-| 协议 | 版本/规模 | protocol 16；36 方法；16 事件；27 工具 |
+| 协议 | 版本/规模 | protocol 17；37 方法；16 事件；27 工具 |
 | 工具 | spawn_agent | 先预留 scheduler 槽位；可覆盖 provider/model/reasoning；缺省继承父 Run；受理即返回；父 Run 完成或取消不撤回；每父 Run 最多 4 个存活子 Run；无容量 `agent_capacity_limit`；深度上限 `IKAROS_SUBAGENT_MAX_DEPTH` 默认 2、范围 1–8；`task_name` ≤200 字符 |
 | 工具 | Agent messaging / lifecycle | `send_message` 只投递给 queued/running Run；`followup_task` 启动 idle 或恢复 closed Agent；`wait_agent` 默认 30,000、范围 1–300,000；`list_agents` 支持 pathPrefix；`interrupt_agent` 只取消当前 Run；`close_agent` 关闭子树且幂等 |
 | 工具 | thread_create / thread_rename / thread_archive | 与 RPC 共用 `ThreadService` 校验；`title` ≤200 字符；`workspace` 为已存在绝对目录，缺省继承调用方 project；重放幂等，重复状态 `changed=false` |

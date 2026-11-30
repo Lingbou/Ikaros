@@ -55,6 +55,7 @@ import type {
   RuntimeThreadCreateParams,
   RuntimeThreadCreateResult,
   RuntimeThreadCatalogParams,
+  RuntimeAgentTreeResult,
   RuntimeThreadGetResult,
   RuntimeThreadListPage,
   RuntimeThreadMutationResult,
@@ -83,6 +84,11 @@ const desktopApi: IkarosDesktopApi = Object.freeze({
         DESKTOP_IPC_CHANNELS.runtime.threadGet,
         threadId
       ) as Promise<RuntimeInvocationResult<RuntimeThreadGetResult>>,
+    getAgentTree: (threadId: string) =>
+      ipcRenderer.invoke(
+        DESKTOP_IPC_CHANNELS.runtime.agentTree,
+        threadId
+      ) as Promise<RuntimeInvocationResult<RuntimeAgentTreeResult>>,
     listTurns: (params: RuntimeTurnListParams) =>
       ipcRenderer.invoke(
         DESKTOP_IPC_CHANNELS.runtime.turnList,

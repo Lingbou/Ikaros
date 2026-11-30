@@ -113,6 +113,26 @@ class ThreadService:
         except LookupError as error:
             raise InvalidParamsError(str(error)) from error
 
+    def agent_tree(self, params: dict[str, Any]) -> dict[str, Any]:
+        if set(params) != {"threadId"}:
+            raise InvalidParamsError("agent.tree requires exactly one threadId")
+        thread_id = record_id_from(params["threadId"], name="threadId")
+        self._assert_request_safe(thread_id)
+        try:
+            root_thread_id = self._store.agent_root_thread_id(thread_id)
+            root_thread = self._store.get_thread(root_thread_id).thread
+            agents = self._store.agent_threads_in_root(
+                root_thread_id=root_thread_id,
+                include_closed=True,
+            )
+        except LookupError as error:
+            raise InvalidParamsError(str(error)) from error
+        return {
+            "rootThreadId": root_thread_id,
+            "rootThread": root_thread.to_wire(),
+            "agents": [agent.to_wire() for agent in agents],
+        }
+
     def rename(self, params: dict[str, Any]) -> CommandOutcome:
         if set(params) != {"threadId", "title"}:
             raise InvalidParamsError("thread.rename requires exactly threadId and title")

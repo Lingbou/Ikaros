@@ -47,6 +47,19 @@ class _ChannelServiceStub:
         return {"channel": {"id": "telegram"}}
 
 
+class _ThreadServiceStub:
+    def __init__(self) -> None:
+        self.calls: list[dict[str, Any]] = []
+
+    def agent_tree(self, params: dict[str, Any]) -> dict[str, object]:
+        self.calls.append(params)
+        return {
+            "rootThreadId": "thread_root",
+            "rootThread": {"id": "thread_root"},
+            "agents": [],
+        }
+
+
 class _MemoryServiceStub:
     def __init__(self, failure: Exception | None = None) -> None:
         self.failure = failure
@@ -68,9 +81,10 @@ class _MemoryServiceStub:
 def _router(
     memories: _MemoryServiceStub,
     channels: _ChannelServiceStub | None = None,
+    threads: ThreadService | None = None,
 ) -> RuntimeRouter:
     return RuntimeRouter(
-        cast(ThreadService, object()),
+        threads or cast(ThreadService, object()),
         cast(TurnService, object()),
         cast(ProviderService, object()),
         cast(UsageService, object()),
@@ -101,6 +115,27 @@ def test_jsonrpc_error_includes_only_explicit_structured_data() -> None:
             "data": {"reasonCode": "memory_forgotten"},
         },
     }
+
+
+@pytest.mark.asyncio
+async def test_agent_tree_dispatches_to_the_thread_service() -> None:
+    memories = _MemoryServiceStub()
+    threads = _ThreadServiceStub()
+    routed = await _router(
+        memories,
+        threads=cast(ThreadService, threads),
+    ).dispatch(5, "agent.tree", {"threadId": "thread_root"})
+
+    assert routed.response == {
+        "jsonrpc": "2.0",
+        "id": 5,
+        "result": {
+            "rootThreadId": "thread_root",
+            "rootThread": {"id": "thread_root"},
+            "agents": [],
+        },
+    }
+    assert threads.calls == [{"threadId": "thread_root"}]
 
 
 @pytest.mark.asyncio

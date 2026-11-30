@@ -15,6 +15,7 @@ import {
 } from "../../shared/platform";
 import { useTranslation } from "../i18n";
 import { selectThreadById, useAppStore } from "../store";
+import { AgentTree } from "./AgentTree";
 import { EventFeed } from "./EventFeed";
 
 const PANEL_KEYBOARD_STEP = 16;
@@ -173,6 +174,7 @@ export function ThreadPanel() {
           {t("panel.openInMain")}
         </button>
       </header>
+      <AgentTree />
       <div className="conversation-stage relative min-h-0 flex-1">
         <EventFeed threadId={thread.id} bottomClearance={12} />
       </div>

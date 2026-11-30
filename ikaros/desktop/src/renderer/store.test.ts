@@ -59,6 +59,34 @@ describe("Runtime-only store baseline", () => {
   });
 });
 
+describe("Agent panel state", () => {
+  it("clears cached Agent tree data when the side panel closes", () => {
+    useAppStore.setState({
+      panelThreadId: "thread_child",
+      agentTree: {
+        status: "ready",
+        sourceThreadId: "thread_child",
+        rootThreadId: "thread_root",
+        rootThread: null,
+        agents: [],
+        error: null,
+      },
+    });
+
+    useAppStore.getState().closeThreadPanel();
+
+    expect(useAppStore.getState().panelThreadId).toBeNull();
+    expect(useAppStore.getState().agentTree).toEqual({
+      status: "idle",
+      sourceThreadId: null,
+      rootThreadId: null,
+      rootThread: null,
+      agents: [],
+      error: null,
+    });
+  });
+});
+
 describe("conversation ownership", () => {
   it("partitions every thread into exactly one project or the standalone chat list", () => {
     const projects = [

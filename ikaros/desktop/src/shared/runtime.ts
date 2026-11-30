@@ -223,6 +223,39 @@ export interface RuntimeThreadGetResult {
   snapshotSeq: number;
 }
 
+export type RuntimeAgentRunStatus =
+  | "idle"
+  | "queued"
+  | "running"
+  | "completed"
+  | "failed"
+  | "cancelled";
+
+export interface RuntimeAgentTreeEntry {
+  threadId: string;
+  title: string | null;
+  parentRunId: string;
+  parentThreadId: string;
+  taskName: string;
+  depth: number;
+  role: string | null;
+  nickname: string | null;
+  archivedAt: string | null;
+  latestRunId: string | null;
+  status: RuntimeAgentRunStatus;
+  providerId: string | null;
+  modelId: string | null;
+  reasoningEffort: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RuntimeAgentTreeResult {
+  rootThreadId: string;
+  rootThread: RuntimeThreadSummary;
+  agents: RuntimeAgentTreeEntry[];
+}
+
 export interface RuntimeTurnListParams {
   threadId: string;
   branchId: string;
@@ -700,6 +733,7 @@ export interface IkarosRuntimeApi {
     params?: RuntimeThreadCatalogParams
   ): Promise<RuntimeThreadListPage>;
   getThread(threadId: string): Promise<RuntimeThreadGetResult>;
+  getAgentTree(threadId: string): Promise<RuntimeAgentTreeResult>;
   listTurns(params: RuntimeTurnListParams): Promise<RuntimeTurnListPage>;
   createThread(params: RuntimeThreadCreateParams): Promise<RuntimeThreadCreateResult>;
   renameThread(params: RuntimeThreadRenameParams): Promise<RuntimeThreadMutationResult>;
@@ -760,6 +794,9 @@ export interface IkarosRuntimeBridgeApi {
     RuntimeInvocationResult<RuntimeThreadListPage>
   >;
   getThread(threadId: string): Promise<RuntimeInvocationResult<RuntimeThreadGetResult>>;
+  getAgentTree(
+    threadId: string
+  ): Promise<RuntimeInvocationResult<RuntimeAgentTreeResult>>;
   listTurns(
     params: RuntimeTurnListParams
   ): Promise<RuntimeInvocationResult<RuntimeTurnListPage>>;

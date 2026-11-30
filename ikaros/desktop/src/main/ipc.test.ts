@@ -435,6 +435,7 @@ describe("desktop window controls", () => {
 
   it.each([
     ["ikaros:runtime:thread-get", ["thread-1"], "thread.get", { threadId: "thread-1" }],
+    ["ikaros:runtime:agent-tree", ["thread-1"], "agent.tree", { threadId: "thread-1" }],
     [
       "ikaros:runtime:thread-rename",
       [{ threadId: "thread-1", title: "Renamed" }],

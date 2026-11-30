@@ -4,6 +4,7 @@ import type { IkarosDesktopApi } from "../shared/platform";
 import {
   RUNTIME_JOURNAL_EVENT_SCHEMA_VERSION,
   type IkarosRuntimeApi,
+  type RuntimeAgentTreeResult,
   type RuntimeInvocationResult,
   type RuntimeJournalEvent,
   type RuntimeItemHistory,
@@ -112,6 +113,8 @@ function installRuntimeBridge(api: unknown): void {
           if (!thread) throw new Error("thread was not found");
           return { thread, snapshotSeq: catalogSnapshotSeq };
         }),
+      getAgentTree: (threadId: string) =>
+        bridgeInvocation(() => runtime.getAgentTree(threadId)),
       listTurns: (params: Parameters<IkarosRuntimeApi["listTurns"]>[0]) =>
         bridgeInvocation(() =>
           typeof runtime.listTurns === "function"
@@ -385,6 +388,110 @@ describe("Runtime-backed renderer store", () => {
     useAppStore.getState().selectModel(second);
     useAppStore.getState().newProjectChat("project");
     expect(useAppStore.getState().selectedModel).toEqual(first);
+  });
+
+  it("loads and refreshes the Agent tree for the open side panel", async () => {
+    const root: RuntimeThreadSummary = {
+      id: "thread-root",
+      title: "Root",
+      defaultBranchId: "branch-root",
+      workspace: null,
+      createdAt,
+      updatedAt: createdAt,
+      archivedAt: null,
+    };
+    const child: RuntimeThreadSummary = {
+      id: "thread-child",
+      title: "Research",
+      defaultBranchId: "branch-child",
+      workspace: null,
+      createdAt,
+      updatedAt: createdAt,
+      archivedAt: null,
+    };
+    const tree: RuntimeAgentTreeResult = {
+      rootThreadId: root.id,
+      rootThread: root,
+      agents: [
+        {
+          threadId: child.id,
+          title: child.title,
+          parentRunId: "run-root",
+          parentThreadId: root.id,
+          taskName: "root/research",
+          depth: 1,
+          role: "worker",
+          nickname: "Research",
+          archivedAt: null,
+          latestRunId: "run-child",
+          status: "running",
+          providerId: "test-provider",
+          modelId: "model-a",
+          reasoningEffort: "high",
+          createdAt,
+          updatedAt: createdAt,
+        },
+      ],
+    };
+    const getAgentTree = vi.fn(async () => tree);
+    const getThread = vi.fn(async (threadId: string) => ({
+      thread: threadId === child.id ? child : root,
+      snapshotSeq: 0,
+    }));
+    const api = {
+      runtime: {
+        listThreads: vi.fn(async () => ({
+          threads: [root],
+          nextCursor: null,
+          hasMore: false,
+          snapshotSeq: 0,
+        })),
+        getThread,
+        getAgentTree,
+        listTurns: vi.fn(async () => ({
+          turns: [],
+          nextCursor: null,
+          hasMore: false,
+          snapshotSeq: 0,
+        })),
+        replayEvents: vi.fn(async (afterSeq: number) => ({
+          events: [],
+          latestSeq: afterSeq,
+          nextAfterSeq: afterSeq,
+          hasMore: false,
+        })),
+        onEvent: vi.fn(() => () => undefined),
+      },
+      preferences: {},
+      windowControls: {},
+    };
+    installRuntimeBridge(api);
+    vi.resetModules();
+    const { useAppStore } = await import("./store");
+    await useAppStore.getState().initializeRuntime();
+
+    useAppStore.getState().openThreadPanel(child.id);
+    await vi.waitFor(() => expect(getAgentTree).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() =>
+      expect(useAppStore.getState().agentTree.rootThreadId).toBe(root.id),
+    );
+
+    useAppStore.getState().applyRuntimeEvent(
+      runtimeEvent(
+        1,
+        "run.settled",
+        null,
+        { status: "completed" },
+        {
+          threadId: child.id,
+          branchId: child.defaultBranchId,
+          turnId: "turn-child",
+          runId: "run-child",
+        },
+      ),
+    );
+    await vi.waitFor(() => expect(getAgentTree).toHaveBeenCalledTimes(2));
+    expect(getAgentTree).toHaveBeenLastCalledWith(child.id);
   });
 
   it.each([true, false])("restores each thread's last model, with availability=%s, and sends with it", async (available) => {
