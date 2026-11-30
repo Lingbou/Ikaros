@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-SCHEMA_VERSION = 22
+SCHEMA_VERSION = 23
 _FILE_CHANGES_SCHEMA = """
 CREATE TABLE file_changes (
     tool_call_item_id TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
@@ -73,6 +73,15 @@ CREATE INDEX threads_active_catalog_order_idx
 ON threads(updated_at DESC, id ASC) WHERE archived_at IS NULL;
 CREATE INDEX threads_archived_catalog_order_idx
 ON threads(updated_at DESC, id ASC) WHERE archived_at IS NOT NULL;
+
+CREATE TABLE agent_tree_budgets (
+    root_thread_id TEXT PRIMARY KEY REFERENCES threads(id) ON DELETE CASCADE,
+    max_total_tokens INTEGER CHECK (max_total_tokens IS NULL OR max_total_tokens >= 1),
+    max_model_calls INTEGER CHECK (max_model_calls IS NULL OR max_model_calls >= 1),
+    max_wall_seconds INTEGER CHECK (max_wall_seconds IS NULL OR max_wall_seconds >= 1),
+    max_active_agents INTEGER CHECK (max_active_agents IS NULL OR max_active_agents >= 1),
+    created_at TEXT NOT NULL
+);
 
 CREATE TABLE branches (
     id TEXT PRIMARY KEY,

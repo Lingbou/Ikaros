@@ -23,6 +23,7 @@ _PROJECTION_TABLES = (
     ("runs", "id"),
     ("agent_notices", "notice_id"),
     ("agent_mailbox", "message_id"),
+    ("agent_tree_budgets", "root_thread_id"),
     ("run_configs", "run_id"),
     ("context_revisions", "run_id, revision"),
     ("process_sessions", "process_id"),

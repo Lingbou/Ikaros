@@ -69,6 +69,9 @@ describe("Agent panel state", () => {
         rootThreadId: "thread_root",
         rootThread: null,
         agents: [],
+        budget: null,
+        resources: null,
+        exceededReasons: [],
         error: null,
       },
     });
@@ -82,6 +85,9 @@ describe("Agent panel state", () => {
       rootThreadId: null,
       rootThread: null,
       agents: [],
+      budget: null,
+      resources: null,
+      exceededReasons: [],
       error: null,
     });
   });

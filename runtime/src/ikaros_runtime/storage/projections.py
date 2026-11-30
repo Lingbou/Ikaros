@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from datetime import date
 from typing import Any, cast
 
+from ..agent_budget import AgentTreeBudget
 from ..agent_notice import AgentNotice
 from ..attachments import AttachmentRef, message_attachment_refs
 from ..domain import (
@@ -37,6 +38,7 @@ from ..security import (
     json_contains_protected_value,
     json_values_contain_protected_value,
 )
+from .agent_budget import insert_agent_tree_budget
 from .agent_mailbox import AgentMailboxMessage, insert_agent_mailbox_message
 from .agent_notices import insert_agent_notice
 from .context_history import (
@@ -619,7 +621,11 @@ def apply_event(
         insert_item(connection, item)
         return
     if event_type == "thread.created":
-        _require_keys(payload, {"thread", "branch"}, {"clientRequestId", "origin", "agent"})
+        _require_keys(
+            payload,
+            {"thread", "branch"},
+            {"clientRequestId", "origin", "agent", "agentTreeBudget"},
+        )
         thread = _record(payload, "thread", _THREAD_KEYS)
         branch = _record(payload, "branch", _BRANCH_KEYS)
         _validate_thread(thread)
@@ -649,6 +655,14 @@ def apply_event(
             agent = AgentIdentity.from_wire(agent)
             if origin != "agent":
                 raise RuntimeError("thread.created agent identity requires an agent origin")
+        raw_tree_budget = payload.get("agentTreeBudget")
+        if raw_tree_budget is not None and agent is not None:
+            raise RuntimeError("Agent child Threads cannot freeze a tree budget")
+        tree_budget = (
+            AgentTreeBudget.from_wire(raw_tree_budget)
+            if raw_tree_budget is not None
+            else AgentTreeBudget()
+        )
         connection.execute(
             """
             INSERT INTO threads(
@@ -688,6 +702,13 @@ def apply_event(
                 int(branch["isDefault"]),
             ),
         )
+        if agent is None:
+            insert_agent_tree_budget(
+                connection,
+                root_thread_id=str(thread["id"]),
+                budget=tree_budget,
+                created_at=event.timestamp,
+            )
     elif event_type in {"thread.renamed", "thread.archived", "thread.unarchived"}:
         _require_keys(
             payload,

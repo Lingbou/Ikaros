@@ -47,6 +47,10 @@ def test_fresh_database_creates_one_canonical_schema(tmp_path: Path) -> None:
             row["name"]
             for row in store._connection.execute("PRAGMA table_info(agent_mailbox)")
         }
+        budget_columns = {
+            row["name"]
+            for row in store._connection.execute("PRAGMA table_info(agent_tree_budgets)")
+        }
         indexes = {
             row["name"]
             for row in store._connection.execute(
@@ -70,6 +74,7 @@ def test_fresh_database_creates_one_canonical_schema(tmp_path: Path) -> None:
             "file_changes",
             "agent_notices",
             "agent_mailbox",
+            "agent_tree_budgets",
         } <= tables
         assert {"turn_id", "run_id", "item_id", "schema_version"} <= event_columns
         assert {
@@ -82,6 +87,14 @@ def test_fresh_database_creates_one_canonical_schema(tmp_path: Path) -> None:
             "status",
             "content",
         } <= notice_columns
+        assert {
+            "root_thread_id",
+            "max_total_tokens",
+            "max_model_calls",
+            "max_wall_seconds",
+            "max_active_agents",
+            "created_at",
+        } == budget_columns
         assert {
             "message_id",
             "seq",

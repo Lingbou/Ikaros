@@ -4,8 +4,9 @@ Ikaros 是一个本地通用 Agent 应用：Electron 桌面客户端 + 常驻 Py
 支持 Windows 和 Linux。面向多轮对话、长任务执行、托管命令、文件读写、Memory、
 Skill 扩展和多 Provider 模型接入，不局限于编码场景。
 
-当前状态：可日常使用的 Alpha + 长任务执行内核（无总调用次数/时长上限、自动
-上下文压缩、完成检查）。真实 Provider 的双平台验收仍在进行。
+当前状态：可日常使用的 Alpha + 长任务执行内核（默认无总调用次数/时长上限，
+可按 root Agent tree 配置 token / 调用 / 时间 / active-Agent 预算，自动上下文
+压缩、完成检查）。真实 Provider 的双平台验收仍在进行。
 
 > 本文按模块描述"现状"，记录实现细节、重要常量和参数，用于快速索引；不是设计
 > 契约，具体行为以代码为准。核对日期：2026-11-30。
@@ -20,7 +21,7 @@ Skill 扩展和多 Provider 模型接入，不局限于编码场景。
 - [4. 桌面客户端](#4-桌面客户端)
 - [5. 界面交互细节](#5-界面交互细节)
 - [6. Runtime](#6-runtime)
-- [7. RPC 接口参考](#7-rpc-接口参考协议-18共-37-个方法)
+- [7. RPC 接口参考](#7-rpc-接口参考协议-19共-37-个方法)
 - [8. 数据库表结构（列级）](#8-数据库表结构列级)
 - [9. 数据目录](#9-数据目录)
 - [10. 验证与测试现状](#10-验证与测试现状)
@@ -37,6 +38,7 @@ Skill 扩展和多 Provider 模型接入，不局限于编码场景。
   - `src/ikaros_runtime/agent/`：Agent 循环、调度、上下文选择与压缩
   - `src/ikaros_runtime/agent_control/`：持久化 Agent 控制面、target resolver 与生命周期编排
   - `src/ikaros_runtime/agent_identity.py`：Agent tree 身份与 Thread latest-Run 快照
+  - `src/ikaros_runtime/agent_budget.py`：tree budget 环境解析、limits/resources DTO
   - `src/ikaros_runtime/providers/`：Provider 注册表与 OpenAI 兼容适配器
   - `src/ikaros_runtime/tools/`：27 个内建工具与进程管理
   - `src/ikaros_runtime/storage/`：SQLite 存储、Journal、投影、维护命令
@@ -304,7 +306,7 @@ uv run --project runtime python -m ikaros_runtime.protocol.generate --check
 - `generate.py` — 生成 `runtime-protocol.json` 与 Desktop 侧 TS 常量；支持 `--check`。
 - `jsonrpc.py` — JSON-RPC 信封与错误对象构造。
 - `router.py` — 方法派发：37 个 RPC → 各服务；错误码映射（-32602 / -32010 / -32020）。
-- `spec.py` — 协议注册表：版本 18、37 方法、18 事件、27 工具 ID（手工维护唯一来源）。
+- `spec.py` — 协议注册表：版本 19、37 方法、18 事件、27 工具 ID（手工维护唯一来源）。
 
 `providers/`：
 
@@ -371,7 +373,8 @@ uv run --project runtime python -m ikaros_runtime.protocol.generate --check
 - `processes.py` — 进程事实读取；重启恢复只回放观察，永不启动命令。
 - `projections.py` — 投影重建与一致性校验。
 - `agent_mailbox.py` — queue-only mailbox：按 Journal seq 排序、request ID 幂等、消费 metadata 与 pending 查询。
-- `schema.py` — state.db schema 22 的规范 DDL。
+- `agent_budget.py` — Agent tree 资源 SQL 聚合：递归后代 Run、usage、调用数、Active Agent 与 mailbox 计数。
+- `schema.py` — state.db schema 23 的规范 DDL。
 - `session_provenance.py` — Memory 来源 Item 的只读校验（schema 1）。
 - `store.py` — 主 SQLite 存储：Threads/Turns/Runs/Items/Journal/
   进程/文件/usage 的全部查询与事务。
@@ -459,7 +462,8 @@ uv run --project runtime python -m ikaros_runtime.protocol.generate --check
 - `test_runtime_lock.py` — 单实例锁测试。
 - `test_scheduler_concurrency.py` — worker 池、同 Thread 串行与恢复调度测试。
 - `test_agent_mailbox.py` — mailbox 重启、幂等、顺序、事务回滚与 projection rebuild 测试。
-- `test_schema.py` — schema 22 校验测试。
+- `test_agent_budget.py` — tree budget 环境冻结、资源聚合、四类限制与 projection rebuild 测试。
+- `test_schema.py` — schema 23 校验测试。
 - `test_search_tools.py` — glob / grep / list 检索工具测试。
 - `test_security.py` — 凭据、安全响应与脱敏边界测试。
 - `test_server.py` — WebSocket 服务与连接测试。
@@ -653,7 +657,8 @@ uv run --project runtime python -m ikaros_runtime.protocol.generate --check
 - 搜索：先加载活动 Thread 目录，再在渲染端按标题过滤；不搜索消息正文。
 - Agent tree：从 ThreadPanel 当前根/子 Thread 通过 `agent.tree` 加载完整根树；
   节点按 depth/taskName 稳定排序，显示运行状态、模型、reasoning、pending mailbox
-  数量与关闭态，点击即可切换面板 Thread。子 Agent Thread 仍不进入主侧栏。
+  数量与关闭态。顶部显示整树 token / model calls / 累计执行秒数 / active Agent 与
+  冻结 limits，超限时红色提示；点击节点切换面板 Thread。子 Agent Thread 仍不进入主侧栏。
 - 冷启动：只读活动目录与其事件水位线，然后增量追赶；不重放整个 Journal。
 
 ### 4.3 Projects 与 Workspace
@@ -895,7 +900,7 @@ Electron main 在 `ipc.ts` 中注册全部通道：
 
 ### 6.2 协议与 RPC
 
-- 协议版本 18，JSON-RPC 2.0，服务名 `ikaros-runtime`；初始化方法 `initialize`，
+- 协议版本 19，JSON-RPC 2.0，服务名 `ikaros-runtime`；初始化方法 `initialize`，
   事件通知方法 `event`。
 - 规模：37 个 post-initialize RPC 方法、18 种持久化事件类型、27 个 provider
   工具 ID；由 `protocol/spec.py` 生成 `runtime-protocol.json` 与 Desktop 字面量
@@ -930,7 +935,7 @@ Electron main 在 `ipc.ts` 中注册全部通道：
 
 ### 6.3 存储与数据
 
-- `state.db`：SQLite，schema 22；Journal Event schema 15。保存 Threads/Branches/
+- `state.db`：SQLite，schema 23；Journal Event schema 16。保存 Threads/Branches/
   Turns/Runs/Items、事件 Journal、RunConfig、ContextRevision、StepInput 审计、
   usage、进程与文件操作事实；投影可从 Journal 重建。
 - `memory.db`：独立 schema 3；有自己的连接、事务、revision、操作回执与后台
@@ -946,8 +951,8 @@ Electron main 在 `ipc.ts` 中注册全部通道：
   - `storage check`：校验 schema、Journal 顺序、投影可重建性；
   - `storage backup`：SQLite Backup API（包含已提交 WAL），拒绝覆盖目标；
   - `storage repair-projections`：先产出修复前备份，再在单事务里重建派生表。
-- 数据策略：只支持当前格式（config 2 / state schema 22 / Journal 15 / channel 1 /
-  protocol 18 / memory 3）；不兼容的开发数据以"需要重置"错误失败，需要显式重建；
+- 数据策略：只支持当前格式（config 2 / state schema 23 / Journal 16 / channel 1 /
+  protocol 19 / memory 3）；不兼容的开发数据以"需要重置"错误失败，需要显式重建；
   更新代码不会动配置、Skills 与桌面偏好，`memory.db` 只在 schema 版本不符时
   要求显式重置。
 
@@ -983,6 +988,12 @@ Electron main 在 `ipc.ts` 中注册全部通道：
   `reasoning_effort`；缺省继承父 Run。`followup_task` 默认沿用目标 Agent 最近一次
   RunConfig，也可显式覆盖。目标模型必须已配置、启用且支持工具；`list_agents` / `wait_agent`
   返回 latest providerId / modelId / reasoningEffort。
+- Agent tree budget：root Thread 创建时从环境变量冻结
+  `IKAROS_AGENT_TREE_MAX_TOKENS` / `IKAROS_AGENT_TREE_MAX_MODEL_CALLS` /
+  `IKAROS_AGENT_TREE_MAX_WALL_SECONDS` / `IKAROS_AGENT_TREE_MAX_ACTIVE_AGENTS`。
+  未设置或 0 = unlimited。预算按 root Thread 生命周期聚合全部后代 Run；模型调用前、
+  Provider usage 落盘后、spawn / followup 前检查，超限以
+  `agent_tree_budget_exceeded` 终止当前 Run，不继续创建 Agent。
 - Agent tree 事实源：每个子 Thread 持久化 parentRunId / parentThreadId / path /
   depth / role / nickname；每个父 Run 的 4 个 active-child 配额从 SQLite latest Run
   投影计算，不依赖进程内 map。嵌套深度由 `IKAROS_SUBAGENT_MAX_DEPTH` 控制，默认
@@ -1506,7 +1517,7 @@ Process              running ──▶ exited / terminated
   （Provider 可能先完成）。
 - 历史 Tool 调用永不自动重放；`unknown` 进程必须在新 Turn 中重新检查。
 
-## 7. RPC 接口参考（协议 18，共 37 个方法）
+## 7. RPC 接口参考（协议 19，共 37 个方法）
 
 通用约定：
 
@@ -1530,7 +1541,7 @@ Process              running ──▶ exited / terminated
 | `thread.unarchive` | `threadId` | `{ thread, changed, event\|null }` |
 | `thread.get` | `threadId` | `{ thread, snapshotSeq }` |
 | `thread.list` | `cursor?`；`limit?`（1–100，默认 50）；`archived?`（默认 false） | `{ threads, nextCursor, hasMore, snapshotSeq }` |
-| `agent.tree` | `threadId`（根或任意子 Thread） | `{ rootThreadId, rootThread, agents }`；agents 按路径稳定排序，包含已关闭 Agent，并带父子关系、taskName、depth、role/nickname、latest Run 状态、冻结的 provider/model/reasoning 配置与 pendingMailboxCount |
+| `agent.tree` | `threadId`（根或任意子 Thread） | `{ rootThreadId, rootThread, agents, budget, resources, exceededReasons }`；agents 按路径稳定排序，包含已关闭 Agent，并带父子关系、taskName、depth、role/nickname、latest Run 状态、冻结 profile 与 pendingMailboxCount；resources 聚合整树 tokens/model calls/Run 执行秒数/Agent/Run/mailbox 计数 |
 
 ### 7.2 回合、Run 与事件
 
@@ -1581,7 +1592,7 @@ Process              running ──▶ exited / terminated
 | `channel.test` | `channelId:"telegram"`；可选临时 `token` / `proxy` | `{ ok, reasonCode, bot\|null }`；不持久化临时凭据 |
 | `channel.resetBinding` | `channelId:"telegram"` | `{ channel }`（清除 owner、游标与待发送队列，保留 token） |
 | `runtime.shutdown` | 无 | `{ accepted: true }`（ACK 后干净关闭） |
-| `initialize`（连接首帧） | 无参数 | `{ protocolVersion: 18, server: {name:"ikaros-runtime", version:"0.1.0"} }` |
+| `initialize`（连接首帧） | 无参数 | `{ protocolVersion: 19, server: {name:"ikaros-runtime", version:"0.1.0"} }` |
 
 补充说明：
 
@@ -1594,14 +1605,14 @@ Process              running ──▶ exited / terminated
 
 ### 7.6 事件类型与载荷
 
-事件信封（所有事件）：`seq`（≥1，单调递增）、`schemaVersion`（=15）、`type`、
+事件信封（所有事件）：`seq`（≥1，单调递增）、`schemaVersion`（=16）、`type`、
 `threadId` / `branchId` / `turnId` / `runId` / `itemId`（按作用域可空）、
 `timestamp`、`payload`。非空的 `turnId` / `runId` / `itemId` 必须在 `payload`
 中以同值镜像出现；为空的键不得出现在 `payload` 中。
 
 | 事件 | 作用域 | payload 关键字段 |
 | --- | --- | --- |
-| `thread.created` | Thread | `thread`（完整摘要）、`branch`（id/threadId/createdAt/isDefault）、`clientRequestId?` |
+| `thread.created` | Thread | `thread`（完整摘要）、`branch`（id/threadId/createdAt/isDefault）、`clientRequestId?`、root Thread 的 `agentTreeBudget`（limits 快照） |
 | `thread.renamed` | Thread | `thread`（updatedAt 与事件时间一致）、`titleSource`（user / auto） |
 | `thread.archived` | Thread | `thread`（archivedAt 等于事件时间） |
 | `thread.unarchived` | Thread | `thread`（archivedAt 为 null） |
@@ -1629,11 +1640,11 @@ Process              running ──▶ exited / terminated
 initialize（完整信封）：
 
 ```json
-{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":18}}
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":19}}
 ```
 
 ```json
-{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":18,"server":{"name":"ikaros-runtime","version":"0.1.0"}}}
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":19,"server":{"name":"ikaros-runtime","version":"0.1.0"}}}
 ```
 
 会话与目录：
@@ -1645,14 +1656,14 @@ initialize（完整信封）：
             "workspace":{"id":"workspace_0123…cdef","name":"2026-10-01 10:00","kind":"managed",
                          "rootUri":"/home/<user>/Documents/Ikaros/2026-10-01/100000-0123cdef"},
             "createdAt":"2026-10-01T10:00:00.000Z","updatedAt":"2026-10-01T10:00:00.000Z","archivedAt":null},
-   "event":{"seq":1,"schemaVersion":15,"type":"thread.created","threadId":"thread_0123…cdef","branchId":"branch_0123…cdef",
+   "event":{"seq":1,"schemaVersion":16,"type":"thread.created","threadId":"thread_0123…cdef","branchId":"branch_0123…cdef",
             "turnId":null,"runId":null,"itemId":null,"timestamp":"2026-10-01T10:00:00.000Z",
             "payload":{"thread":"(同上)","branch":{"id":"branch_0123…cdef","threadId":"thread_0123…cdef",
                       "createdAt":"2026-10-01T10:00:00.000Z","isDefault":true},"clientRequestId":"req-1"}}}
 
 // thread.rename（archive / unarchive 仅需 threadId）
 {"threadId":"thread_0123…cdef","title":"改个名字"}
-→ {"thread":{…},"changed":true,"event":{"seq":2,"schemaVersion":15,"type":"thread.renamed",…}}
+→ {"thread":{…},"changed":true,"event":{"seq":2,"schemaVersion":16,"type":"thread.renamed",…}}
 
 // thread.get
 {"threadId":"thread_0123…cdef"}
@@ -1692,7 +1703,7 @@ initialize（完整信封）：
 
 // event.replay
 {"afterSeq":100,"limit":500}
-→ {"events":[{"seq":101,"schemaVersion":15,"type":"item.delta","threadId":"…","branchId":"…",
+→ {"events":[{"seq":101,"schemaVersion":16,"type":"item.delta","threadId":"…","branchId":"…",
               "turnId":"…","runId":"…","itemId":"item_0123…cdef","timestamp":"…",
               "payload":{"delta":"你"}}],
    "latestSeq":101,"nextAfterSeq":101,"hasMore":false}
@@ -1832,7 +1843,7 @@ Memory、文件、进程与系统：
 
 ## 8. 数据库表结构（列级）
 
-### 8.1 state.db（schema 22）
+### 8.1 state.db（schema 23）
 
 `events` — 追加型事件 Journal（唯一事实来源）：
 
@@ -1847,6 +1858,11 @@ Memory、文件、进程与系统：
 
 索引：`events_thread_seq_idx(thread_id, seq)`、`events_run_seq_idx(run_id, seq)`、
 `events_one_settled_per_run`（唯一部分索引：每 Run 至多一个 `run.settled`）。
+
+`agent_tree_budgets`：`root_thread_id` PK → threads（CASCADE）；
+`max_total_tokens` / `max_model_calls` / `max_wall_seconds` / `max_active_agents`
+均为可空正整数（NULL = unlimited）；`created_at`。limits 在 root Thread 创建时冻结，
+projection rebuild 从 `thread.created.payload.agentTreeBudget` 恢复。
 
 `threads`：
 
@@ -2003,7 +2019,7 @@ auto_extracted）；
 
 ### 8.5 完整 DDL
 
-`state.db`（schema 22）的完整建表语句（含 `agent_notices`、`agent_mailbox` 与 `file_changes`）：
+`state.db`（schema 23）的完整建表语句（含 `agent_tree_budgets`、`agent_notices`、`agent_mailbox` 与 `file_changes`）：
 
 ```sql
 CREATE TABLE events (
@@ -2064,6 +2080,15 @@ CREATE INDEX threads_active_catalog_order_idx
 ON threads(updated_at DESC, id ASC) WHERE archived_at IS NULL;
 CREATE INDEX threads_archived_catalog_order_idx
 ON threads(updated_at DESC, id ASC) WHERE archived_at IS NOT NULL;
+
+CREATE TABLE agent_tree_budgets (
+    root_thread_id TEXT PRIMARY KEY REFERENCES threads(id) ON DELETE CASCADE,
+    max_total_tokens INTEGER CHECK (max_total_tokens IS NULL OR max_total_tokens >= 1),
+    max_model_calls INTEGER CHECK (max_model_calls IS NULL OR max_model_calls >= 1),
+    max_wall_seconds INTEGER CHECK (max_wall_seconds IS NULL OR max_wall_seconds >= 1),
+    max_active_agents INTEGER CHECK (max_active_agents IS NULL OR max_active_agents >= 1),
+    created_at TEXT NOT NULL
+);
 
 CREATE TABLE branches (
     id TEXT PRIMARY KEY,
@@ -2379,7 +2404,7 @@ CREATE VIRTUAL TABLE memory_fts USING fts5(
 ```text
 ~/.ikaros/
   config.yaml          provider/model 配置、Skill 禁用列表（version 2，≤256 KiB）
-  state.db             权威会话与执行记录（SQLite，schema 22）
+  state.db             权威会话与执行记录（SQLite，schema 23）
   memory.db            独立长期 Memory（schema 3，含 FTS5 召回索引）
   channels.yaml        Telegram 通道配置（version 1，≤64 KiB）
   channels.db          通道绑定与投递状态（SQLite，schema 1）
@@ -2405,13 +2430,13 @@ CREATE VIRTUAL TABLE memory_fts USING fts5(
 
 | 项目 | 状态 |
 | --- | --- |
-| Runtime 离线基线 | pytest 1029 passed / 2 skipped（WSL Linux）；Windows 定向 256 passed（server / Agent control / mailbox / schema / protocol / history） |
+| Runtime 离线基线 | pytest 1035 passed / 2 skipped（WSL Linux）；Windows 定向 262 passed（server / Agent control / budget / mailbox / schema / protocol / history） |
 | Desktop 离线基线 | Vitest 547 passed / 1 skipped（51 个测试文件） |
 | 静态检查 | Ruff、strict mypy（src+tests）、协议生成检查、Golden Trace 检查、Desktop typecheck 与生产构建全部通过 |
 | 真实 DeepSeek | 3 个简单 Run 跑通（含工具调用与状态落盘，0 次压缩） |
 | 长任务验收 | 30+ 步、2+ 次压缩、1 MiB 输出、64 并发、断线重连、Windows/Linux 实机：待完成 |
 
-离线基线对应 2026-11-30 当前工作树（durable Agent mailbox 批次）。Windows
+离线基线对应 2026-11-30 当前工作树（Agent tree budget 批次）。Windows
 全量仍受 `test_file_preview.py`、`test_file_changes.py` 的 CRLF / 路径分隔符 /
 环境上限等既有平台差异影响，因此跨平台基线以 WSL Linux 全量结果为准。
 
@@ -2563,12 +2588,13 @@ uv run --project runtime python -m ikaros_runtime storage repair-projections
 | Provider | 解析上限 | SSE 事件/工具参数/reasoning 各 ≤1,000,000 字符 |
 | Provider | Run 快照 | provider/model/contextWindow/effective reasoning 进入 public fingerprint；运行中配置变化触发 drift |
 | Provider | 模型发现 | 响应 ≤1 MB、≤1,000 个 model |
-| 协议 | 版本/规模 | protocol 18；37 方法；18 事件；27 工具 |
+| 协议 | 版本/规模 | protocol 19；37 方法；18 事件；27 工具 |
 | 工具 | spawn_agent | 先预留 scheduler 槽位；可覆盖 provider/model/reasoning；缺省继承父 Run；受理即返回；父 Run 完成或取消不撤回；每父 Run 最多 4 个存活子 Run；无容量 `agent_capacity_limit`；深度上限 `IKAROS_SUBAGENT_MAX_DEPTH` 默认 2、范围 1–8；`task_name` ≤200 字符 |
 | 工具 | Agent messaging / lifecycle | `send_message` 对 active Run 立即 steer，对 idle/closed Agent 写入 durable mailbox；`followup_task` 先消费 pending mailbox 再启动/恢复 Agent；`wait_agent` 默认 30,000、范围 1–300,000；`list_agents` 支持 pathPrefix 并返回 pendingMailboxCount；`interrupt_agent` 只取消当前 Run；`close_agent` 关闭子树且幂等 |
+| Agent | Tree budget | root Thread 创建时冻结 tokens / model calls / wall seconds / active Agents；0 或未设置=unlimited；对 root Thread 全部后代 Run 聚合；超限 reason code=`agent_tree_budget_exceeded` |
 | 工具 | thread_create / thread_rename / thread_archive | 与 RPC 共用 `ThreadService` 校验；`title` ≤200 字符；`workspace` 为已存在绝对目录，缺省继承调用方 project；重放幂等，重复状态 `changed=false` |
 | 工具 | thread_send | 默认非阻塞；`wait=true` 内联等待并返回最终回答；hop 上限 3；正文 ≤32,768 字符；目标忙 `thread_busy`、归档 `thread_archived` |
-| 存储 | 版本 | state schema 22；Journal 15；memory 3；config 2；channel 1 |
+| 存储 | 版本 | state schema 23；Journal 16；memory 3；config 2；channel 1 |
 | Thread | 标题生成 | 首个 Run 终态后后台一次；≤24 tokens、超时 30 秒、标题 ≤60 字符；`IKAROS_THREAD_TITLES=0` 关闭 |
 | 工作区 | 自动工作区根 | `~/Documents/Ikaros/<YYYY-MM-DD>/<HHMMSS>-<thread 后缀>`；`IKAROS_WORKSPACES_ROOT` 覆盖 |
 | 模型 | 思考等级 | `reasoning_efforts` 多选：none / minimal / low / medium / high / xhigh / max / ultra；`reasoning_effort` 默认等级，未设置=自动不下发 |

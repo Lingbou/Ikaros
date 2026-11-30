@@ -125,12 +125,16 @@ class ThreadService:
                 root_thread_id=root_thread_id,
                 include_closed=True,
             )
+            tree_budget = self._store.agent_tree_budget_snapshot(root_thread_id)
         except LookupError as error:
             raise InvalidParamsError(str(error)) from error
         return {
             "rootThreadId": root_thread_id,
             "rootThread": root_thread.to_wire(),
             "agents": [agent.to_wire() for agent in agents],
+            "budget": tree_budget.budget.to_wire(),
+            "resources": tree_budget.resources.to_wire(),
+            "exceededReasons": list(tree_budget.exceeded_reasons),
         }
 
     def rename(self, params: dict[str, Any]) -> CommandOutcome:

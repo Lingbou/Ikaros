@@ -117,6 +117,16 @@ def test_agent_tree_resolves_root_includes_closed_agents_and_profiles(tmp_path: 
         assert from_root == from_closed_child == from_grandchild
         assert from_root["rootThreadId"] == root.id
         assert from_root["rootThread"]["id"] == root.id
+        assert from_root["budget"] == {
+            "maxTotalTokens": None,
+            "maxModelCalls": None,
+            "maxWallSeconds": None,
+            "maxActiveAgents": None,
+        }
+        assert from_root["resources"]["runCount"] == 3
+        assert from_root["resources"]["agentCount"] == 3
+        assert from_root["resources"]["pendingMailboxCount"] == 1
+        assert from_root["exceededReasons"] == []
         agents = from_root["agents"]
         assert [agent["threadId"] for agent in agents] == [
             child.id,

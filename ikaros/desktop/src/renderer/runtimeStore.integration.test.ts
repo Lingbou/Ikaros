@@ -433,6 +433,27 @@ describe("Runtime-backed renderer store", () => {
           pendingMailboxCount: 0,
         },
       ],
+      budget: {
+        maxTotalTokens: null,
+        maxModelCalls: null,
+        maxWallSeconds: null,
+        maxActiveAgents: null,
+      },
+      resources: {
+        inputTokens: 0,
+        outputTokens: 0,
+        cachedInputTokens: 0,
+        reasoningOutputTokens: 0,
+        totalTokens: 0,
+        modelCalls: 0,
+        elapsedSeconds: 0,
+        runCount: 1,
+        agentCount: 1,
+        activeAgentCount: 1,
+        activeRunCount: 1,
+        pendingMailboxCount: 0,
+      },
+      exceededReasons: [],
     };
     const getAgentTree = vi.fn(async () => tree);
     const getThread = vi.fn(async (threadId: string) => ({

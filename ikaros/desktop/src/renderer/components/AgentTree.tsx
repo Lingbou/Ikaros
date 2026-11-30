@@ -48,6 +48,10 @@ function agentDisplayName(entry: RuntimeAgentTreeEntry, fallback: string): strin
   return entry.nickname || entry.title || entry.taskName || fallback;
 }
 
+function formatNumber(value: number): string {
+  return new Intl.NumberFormat("en-US").format(value);
+}
+
 function AgentTreeRow({
   depth,
   label,
@@ -180,6 +184,25 @@ export function AgentTree() {
   const rootThread = agentTree.rootThread;
   if (!rootThread || agentTree.agents.length === 0) return null;
   const rootName = rootThread.title || t("panel.untitled");
+  const resources = agentTree.resources;
+  const budget = agentTree.budget;
+  const limitParts = budget
+    ? [
+        budget.maxTotalTokens !== null
+          ? t("agentTree.limitTokens", { value: formatNumber(budget.maxTotalTokens) })
+          : null,
+        budget.maxModelCalls !== null
+          ? t("agentTree.limitCalls", { value: formatNumber(budget.maxModelCalls) })
+          : null,
+        budget.maxWallSeconds !== null
+          ? t("agentTree.limitSeconds", { value: formatNumber(budget.maxWallSeconds) })
+          : null,
+        budget.maxActiveAgents !== null
+          ? t("agentTree.limitActive", { value: formatNumber(budget.maxActiveAgents) })
+          : null,
+      ].filter((value): value is string => value !== null)
+    : [];
+  const exceeded = agentTree.exceededReasons.length > 0;
   const agents = [...agentTree.agents].sort(
     (left, right) =>
       left.depth - right.depth ||
@@ -199,7 +222,33 @@ export function AgentTree() {
           {agents.length}
         </span>
       </div>
-      <ul className="max-h-[184px] overflow-y-auto p-1 pt-0">
+      {resources ? (
+        <div
+          className={`mx-2 mb-1 rounded-md px-2 py-1 text-[9px] leading-3 ${
+            exceeded
+              ? "bg-[#ff8585]/10 text-[#ff8585]"
+              : "bg-[var(--panel-raised)]/55 text-[var(--muted)]"
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-1.5">
+            {exceeded ? <span className="shrink-0 font-medium">{t("agentTree.budgetExceeded")}</span> : null}
+            <span className="truncate">
+              {t("agentTree.resources", {
+                tokens: formatNumber(resources.totalTokens),
+                calls: formatNumber(resources.modelCalls),
+                seconds: formatNumber(resources.elapsedSeconds),
+                active: formatNumber(resources.activeAgentCount),
+              })}
+            </span>
+          </div>
+          {limitParts.length ? (
+            <div className="mt-0.5 truncate text-[var(--muted)]">
+              {t("agentTree.limitPrefix")} {limitParts.join(" · ")}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      <ul className="max-h-[160px] overflow-y-auto p-1 pt-0">
         <AgentTreeRow
           depth={0}
           label={rootName}
