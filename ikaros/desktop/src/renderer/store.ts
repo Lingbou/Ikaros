@@ -101,6 +101,9 @@ export type RuntimeAgentTreeState = {
   rootThreadId: string | null;
   rootThread: RuntimeThreadSummary | null;
   agents: RuntimeAgentTreeEntry[];
+  budget: RuntimeAgentTreeResult["budget"] | null;
+  resources: RuntimeAgentTreeResult["resources"] | null;
+  exceededReasons: string[];
   error: string | null;
 };
 type RuntimeArchivedCatalogStatus = "idle" | "loading" | "ready" | "error";
@@ -2968,6 +2971,9 @@ function emptyRuntimeAgentTreeState(): RuntimeAgentTreeState {
     rootThreadId: null,
     rootThread: null,
     agents: [],
+    budget: null,
+    resources: null,
+    exceededReasons: [],
     error: null,
   };
 }
@@ -2981,9 +2987,31 @@ function validateRuntimeAgentTreeResult(
     !result.rootThreadId ||
     !result.rootThread ||
     result.rootThread.id !== result.rootThreadId ||
-    !Array.isArray(result.agents)
+    !Array.isArray(result.agents) ||
+    !result.budget ||
+    !result.resources ||
+    !Array.isArray(result.exceededReasons)
   ) {
     throw new Error("Runtime returned an invalid Agent tree.");
+  }
+  const budgetValues = Object.values(result.budget);
+  if (
+    budgetValues.some(
+      (value) => value !== null && (!Number.isInteger(value) || value < 1),
+    )
+  ) {
+    throw new Error("Runtime returned an invalid Agent tree budget.");
+  }
+  const resourceValues = Object.values(result.resources);
+  if (
+    resourceValues.some(
+      (value) => !Number.isInteger(value) || value < 0,
+    ) ||
+    result.exceededReasons.some(
+      (reason) => typeof reason !== "string" || reason.length === 0,
+    )
+  ) {
+    throw new Error("Runtime returned invalid Agent tree resources.");
   }
   const seen = new Set<string>();
   for (const agent of result.agents) {
@@ -3035,6 +3063,9 @@ async function loadAgentTreeIntoStore(
         rootThreadId: result.rootThreadId,
         rootThread: result.rootThread,
         agents: result.agents,
+        budget: result.budget,
+        resources: result.resources,
+        exceededReasons: result.exceededReasons,
         error: null,
       },
     });

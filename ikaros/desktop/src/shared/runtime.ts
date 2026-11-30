@@ -251,10 +251,35 @@ export interface RuntimeAgentTreeEntry {
   pendingMailboxCount: number;
 }
 
+export interface RuntimeAgentTreeBudget {
+  maxTotalTokens: number | null;
+  maxModelCalls: number | null;
+  maxWallSeconds: number | null;
+  maxActiveAgents: number | null;
+}
+
+export interface RuntimeAgentTreeResources {
+  inputTokens: number;
+  outputTokens: number;
+  cachedInputTokens: number;
+  reasoningOutputTokens: number;
+  totalTokens: number;
+  modelCalls: number;
+  elapsedSeconds: number;
+  runCount: number;
+  agentCount: number;
+  activeAgentCount: number;
+  activeRunCount: number;
+  pendingMailboxCount: number;
+}
+
 export interface RuntimeAgentTreeResult {
   rootThreadId: string;
   rootThread: RuntimeThreadSummary;
   agents: RuntimeAgentTreeEntry[];
+  budget: RuntimeAgentTreeBudget;
+  resources: RuntimeAgentTreeResources;
+  exceededReasons: string[];
 }
 
 export interface RuntimeTurnListParams {

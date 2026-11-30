@@ -13,6 +13,7 @@ from ..attachments import AttachmentRef
 from ..cancellation import CancellationToken, RunCancelled
 from ..domain import JournalEvent, ModelUsage
 from ..errors import (
+    AgentTreeBudgetExceededError,
     ContextBudgetExceededError,
     MemoryRetrievalError,
     ModelInputUnavailableError,
@@ -276,6 +277,7 @@ class AgentLoop:
         completion_check_attempted = False
         for step_ordinal in count(1):
             cancellation.raise_if_cancelled()
+            self._store.assert_agent_tree_budget(run_id, phase="model_call")
             try:
                 prepared = self._store.prepare_model_step(
                     run_id,
@@ -452,6 +454,7 @@ class AgentLoop:
             max_output_tokens=summary_output_tokens,
             reasoning_effort=config.reasoning_effort,
         )
+        self._store.assert_agent_tree_budget(config.run_id, phase="model_call")
         prepared_event = self._store.begin_auxiliary_model_call(
             config.run_id,
             purpose="compression",
@@ -518,6 +521,11 @@ class AgentLoop:
                 request_id=request_id,
             )
             await self._publish(finished_event)
+            self._store.assert_agent_tree_budget(
+                config.run_id,
+                phase="model_call",
+                after_usage=True,
+            )
             summary_limit = min(
                 COMPACTION_SUMMARY_MAX_CHARACTERS - len(_COMPACTION_SUMMARY_PREFIX),
                 max(6_000, config.maximum_input_tokens // 8),
@@ -580,6 +588,7 @@ class AgentLoop:
             max_output_tokens=_COMPLETION_CHECK_OUTPUT_TOKENS,
             reasoning_effort=config.reasoning_effort,
         )
+        self._store.assert_agent_tree_budget(run_id, phase="model_call")
         prepared_event = self._store.begin_auxiliary_model_call(
             run_id,
             purpose="completion_check",
@@ -641,6 +650,11 @@ class AgentLoop:
                 request_id=request_id,
             )
             await self._publish(finished_event)
+            self._store.assert_agent_tree_budget(
+                run_id,
+                phase="model_call",
+                after_usage=True,
+            )
             return decision
         except (RunCancelled, asyncio.CancelledError):
             with suppress(Exception):
@@ -913,6 +927,11 @@ class AgentLoop:
             )
             step_finished = True
             await self._publish_terminal_events(completion.events)
+            self._store.assert_agent_tree_budget(
+                run_id,
+                phase="model_call",
+                after_usage=True,
+            )
             return tuple(tool_calls), completion.tool_call_item_ids
         except (Exception, asyncio.CancelledError) as error:
             if step_finished:
@@ -1315,6 +1334,8 @@ def _task_outcome(task: asyncio.Task[ToolResult]) -> ToolResult | BaseException:
 
 
 def _failure_reason_code(error: Exception) -> str:
+    if isinstance(error, AgentTreeBudgetExceededError):
+        return error.reason_code
     if isinstance(error, RunCancelled):
         return "cancelled"
     if isinstance(error, RunInputDriftError):

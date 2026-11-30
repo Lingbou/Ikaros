@@ -8,6 +8,7 @@ const REASON_KEYS: Readonly<Record<string, TranslationKey>> = {
   runtime_interrupted: "runtime.outcome.reason.runtimeInterrupted",
   cancelled: "runtime.outcome.reason.cancelled",
   context_budget_exceeded: "runtime.outcome.reason.contextBudgetExceeded",
+  agent_tree_budget_exceeded: "runtime.outcome.reason.agentTreeBudgetExceeded",
   model_input_unavailable: "runtime.outcome.reason.modelInputUnavailable",
   provider_authentication: "runtime.outcome.reason.providerAuthentication",
   provider_rate_limit: "runtime.outcome.reason.providerRateLimit",

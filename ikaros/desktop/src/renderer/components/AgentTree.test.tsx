@@ -90,6 +90,27 @@ describe("AgentTree", () => {
             pendingMailboxCount: 2,
           }),
         ],
+        budget: {
+          maxTotalTokens: 10_000,
+          maxModelCalls: 20,
+          maxWallSeconds: 60,
+          maxActiveAgents: 4,
+        },
+        resources: {
+          inputTokens: 8_000,
+          outputTokens: 2_000,
+          cachedInputTokens: 0,
+          reasoningOutputTokens: 0,
+          totalTokens: 10_000,
+          modelCalls: 5,
+          elapsedSeconds: 12,
+          runCount: 4,
+          agentCount: 3,
+          activeAgentCount: 2,
+          activeRunCount: 2,
+          pendingMailboxCount: 2,
+        },
+        exceededReasons: ["total_tokens"],
         error: null,
       },
     });
@@ -113,6 +134,9 @@ describe("AgentTree", () => {
     expect(screen.getByText("scripted-v2")).toBeInTheDocument();
     expect(screen.getByText("high")).toBeInTheDocument();
     expect(screen.getByText("2 queued")).toBeInTheDocument();
+    expect(screen.getByText("10,000 tokens · 5 calls · 12s · 2 active")).toBeInTheDocument();
+    expect(screen.getByText("Limit 10,000 tokens · 20 calls · 60s · 4 active")).toBeInTheDocument();
+    expect(screen.getByText("Tree budget reached")).toBeInTheDocument();
     expect(screen.getAllByLabelText("Running")).toHaveLength(2);
     expect(screen.getByLabelText("Closed")).toBeInTheDocument();
 
@@ -131,6 +155,9 @@ describe("AgentTree", () => {
         rootThreadId: null,
         rootThread: null,
         agents: [],
+        budget: null,
+        resources: null,
+        exceededReasons: [],
         error: null,
       },
     });
@@ -151,6 +178,9 @@ describe("AgentTree", () => {
         rootThreadId: null,
         rootThread: null,
         agents: [],
+        budget: null,
+        resources: null,
+        exceededReasons: [],
         error: "offline",
       },
     });

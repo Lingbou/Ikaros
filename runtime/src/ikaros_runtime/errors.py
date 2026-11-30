@@ -105,6 +105,20 @@ class ContextBudgetExceededError(RuntimeError):
     """The current Run cannot fit the frozen provider-neutral input budget."""
 
 
+class AgentTreeBudgetExceededError(RuntimeError):
+    """The root Agent tree exhausted one of its frozen resource limits."""
+
+    reason_code = "agent_tree_budget_exceeded"
+
+    def __init__(self, limit_kind: str, limit: int, observed: int) -> None:
+        super().__init__(
+            f"Agent tree {limit_kind} budget reached ({observed}/{limit})"
+        )
+        self.limit_kind = limit_kind
+        self.limit = limit
+        self.observed = observed
+
+
 class ModelInputUnavailableError(RuntimeError):
     """A provider-neutral input source is missing, corrupt, or no longer canonical."""
 

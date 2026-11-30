@@ -220,7 +220,32 @@ describe("RuntimeClient", () => {
       archivedAt: null,
     };
     const metadata = { thread, snapshotSeq: 5 };
-    const tree = { rootThreadId: thread.id, rootThread: thread, agents: [] };
+    const tree = {
+      rootThreadId: thread.id,
+      rootThread: thread,
+      agents: [],
+      budget: {
+        maxTotalTokens: null,
+        maxModelCalls: null,
+        maxWallSeconds: null,
+        maxActiveAgents: null,
+      },
+      resources: {
+        inputTokens: 0,
+        outputTokens: 0,
+        cachedInputTokens: 0,
+        reasoningOutputTokens: 0,
+        totalTokens: 0,
+        modelCalls: 0,
+        elapsedSeconds: 0,
+        runCount: 0,
+        agentCount: 0,
+        activeAgentCount: 0,
+        activeRunCount: 0,
+        pendingMailboxCount: 0,
+      },
+      exceededReasons: [],
+    };
     const history = { turns: [], nextCursor: null, hasMore: false, snapshotSeq: 5 };
     bridge.getThread = vi.fn(async () => ({ ok: true as const, value: metadata }));
     bridge.getAgentTree = vi.fn(async () => ({ ok: true as const, value: tree }));

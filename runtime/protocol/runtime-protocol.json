@@ -1,5 +1,5 @@
 {
-  "protocolVersion": 18,
+  "protocolVersion": 19,
   "jsonrpcVersion": "2.0",
   "serverName": "ikaros-runtime",
   "initializeMethod": "initialize",
@@ -46,7 +46,7 @@
     "event"
   ],
   "journal": {
-    "schemaVersion": 15,
+    "schemaVersion": 16,
     "eventTypes": [
       "thread.created",
       "thread.renamed",

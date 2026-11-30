@@ -7,6 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, Self
 
+from ..agent_budget import AgentTreeBudget, AgentTreeBudgetSnapshot
 from ..agent_identity import AgentIdentity, AgentThreadSnapshot
 from ..agent_notice import AGENT_NOTICE_STATUSES, render_agent_notice_content
 from ..attachments import (
@@ -28,7 +29,7 @@ from ..domain import (
     WorkspaceSummary,
     utc_now,
 )
-from ..errors import ContextBudgetExceededError
+from ..errors import AgentTreeBudgetExceededError, ContextBudgetExceededError
 from ..file_changes import MAX_CHANGE_EVENT_BYTES, FileChangeCapture
 from ..history_status import FrozenHistoryStatus
 from ..json_codec import dumps as json_dumps
@@ -50,6 +51,7 @@ from ..run_input import (
 from ..security import response_values_contain_protected_value
 from ..tools.core import ToolCall
 from ..tools.thread_read import MAX_THREAD_READ_CHARS
+from .agent_budget import agent_tree_budget_snapshot, insert_agent_tree_budget
 from .agent_mailbox import (
     AgentMailboxMessage,
     find_turn_request,
@@ -407,6 +409,7 @@ class SqliteRuntimeStore:
             raise ValueError("thread origin must be user or agent")
         if agent is not None and origin != "agent":
             raise ValueError("only agent threads carry an agent identity")
+        tree_budget = AgentTreeBudget.from_environment() if agent is None else None
         if client_request_id is not None:
             existing = self._connection.execute(
                 """
@@ -499,6 +502,8 @@ class SqliteRuntimeStore:
         payload["origin"] = origin
         if agent is not None:
             payload["agent"] = agent.to_wire()
+        if tree_budget is not None:
+            payload["agentTreeBudget"] = tree_budget.to_wire()
         if client_request_id is not None:
             payload["clientRequestId"] = client_request_id
         with self._connection:
@@ -538,6 +543,13 @@ class SqliteRuntimeStore:
                 """,
                 (branch_id, thread_id, timestamp),
             )
+            if tree_budget is not None:
+                insert_agent_tree_budget(
+                    self._connection,
+                    root_thread_id=thread_id,
+                    budget=tree_budget,
+                    created_at=timestamp,
+                )
             event = self._append_event(
                 event_type="thread.created",
                 thread_id=thread_id,
@@ -1283,6 +1295,83 @@ class SqliteRuntimeStore:
 
     def pending_agent_mailbox_count(self, target_thread_id: str) -> int:
         return pending_agent_mailbox_count(self._connection, target_thread_id)
+
+    def agent_tree_budget_snapshot(
+        self,
+        thread_id: str,
+        *,
+        now: str | None = None,
+    ) -> AgentTreeBudgetSnapshot:
+        return agent_tree_budget_snapshot(
+            self._connection,
+            thread_id=thread_id,
+            now=now,
+        )
+
+    def assert_agent_tree_budget(
+        self,
+        run_id: str,
+        *,
+        phase: str,
+        after_usage: bool = False,
+    ) -> None:
+        if phase not in {"model_call", "spawn", "followup"}:
+            raise ValueError("Agent tree budget phase is invalid")
+        row = self._connection.execute(
+            """
+            SELECT turn.thread_id
+            FROM runs run JOIN turns turn ON turn.id = run.turn_id
+            WHERE run.id = ?
+            """,
+            (run_id,),
+        ).fetchone()
+        if row is None:
+            raise LookupError("Run was not found")
+        snapshot = self.agent_tree_budget_snapshot(str(row["thread_id"]))
+        budget = snapshot.budget
+        resources = snapshot.resources
+        checks: list[tuple[str, int | None, int, bool]] = []
+        if budget.max_total_tokens is not None:
+            checks.append(
+                (
+                    "total_tokens",
+                    budget.max_total_tokens,
+                    resources.total_tokens,
+                    resources.total_tokens > budget.max_total_tokens
+                    if after_usage
+                    else resources.total_tokens >= budget.max_total_tokens,
+                )
+            )
+        if not after_usage and budget.max_model_calls is not None:
+            checks.append(
+                (
+                    "model_calls",
+                    budget.max_model_calls,
+                    resources.model_calls,
+                    resources.model_calls >= budget.max_model_calls,
+                )
+            )
+        if budget.max_wall_seconds is not None:
+            checks.append(
+                (
+                    "wall_seconds",
+                    budget.max_wall_seconds,
+                    resources.elapsed_seconds,
+                    resources.elapsed_seconds >= budget.max_wall_seconds,
+                )
+            )
+        if phase in {"spawn", "followup"} and budget.max_active_agents is not None:
+            checks.append(
+                (
+                    "active_agents",
+                    budget.max_active_agents,
+                    resources.active_agent_count,
+                    resources.active_agent_count >= budget.max_active_agents,
+                )
+            )
+        for kind, limit, observed, exceeded in checks:
+            if exceeded and limit is not None:
+                raise AgentTreeBudgetExceededError(kind, limit, observed)
 
     def thread_send_hop(self, run_id: str) -> int:
         """Read the cross-session hop count recorded for one Run."""

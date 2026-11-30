@@ -138,6 +138,24 @@ class _NestingProvider:
         yield ResponseCompleted()
 
 
+class _AlwaysListAgentsProvider:
+    """Keep requesting a harmless Agent list so the next model call is gated."""
+
+    id = "scripted"
+    model_id = "scripted-v1"
+
+    async def stream(
+        self,
+        request: ProviderRequest,
+        *,
+        cancellation: CancellationToken,
+    ) -> AsyncIterator[ProviderEvent]:
+        del request, cancellation
+        yield ToolCallCompleted(
+            ToolCall(id="call_list_budget", name="list_agents", arguments={})
+        )
+        yield ResponseCompleted()
+
 class _CapacityProbeProvider:
     """A parent attempts one spawn while it owns the only scheduler worker."""
 
@@ -2073,3 +2091,65 @@ async def test_agent_tools_project_mailbox_delivery_and_followup_receipts() -> N
     assert followed.details["mailboxMessageCount"] == 2
     assert followed.details["mailboxMessageIds"] == ["mailbox_one", "mailbox_two"]
     assert followed.details["pendingMailboxCount"] == 0
+
+
+@pytest.mark.asyncio
+async def test_tree_model_call_budget_stops_the_followup_step(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("IKAROS_AGENT_TREE_MAX_MODEL_CALLS", "1")
+    harness = _setup(
+        tmp_path,
+        provider=_AlwaysListAgentsProvider(),
+        max_workers=2,
+    )
+    try:
+        await harness.loop.run(harness.parent_run_id, CancellationToken())
+        row = harness.store._connection.execute(
+            "SELECT status, reason_code FROM runs WHERE id = ?",
+            (harness.parent_run_id,),
+        ).fetchone()
+        assert row is not None
+        assert row["status"] == "failed"
+        assert row["reason_code"] == "agent_tree_budget_exceeded"
+        model_calls = harness.store._connection.execute(
+            "SELECT COUNT(*) FROM model_calls WHERE run_id = ?",
+            (harness.parent_run_id,),
+        ).fetchone()[0]
+        assert model_calls == 1
+    finally:
+        await harness.aclose()
+
+
+@pytest.mark.asyncio
+async def test_tree_active_agent_budget_blocks_additional_spawn(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("IKAROS_AGENT_TREE_MAX_ACTIVE_AGENTS", "1")
+    harness = _setup(
+        tmp_path,
+        provider=_DelayDispatchProvider(child_delay=0.5),
+        max_workers=3,
+    )
+    try:
+        first = await harness.service.spawn(
+            parent_run_id=harness.parent_run_id,
+            request_id="item_budget_first_child",
+            message="first child task",
+            task_name="First child",
+            cancellation=CancellationToken(),
+        )
+        await _wait_for_status(harness.store, str(first["runId"]), {"running"})
+        with pytest.raises(AgentControlError) as limited:
+            await harness.service.spawn(
+                parent_run_id=harness.parent_run_id,
+                request_id="item_budget_second_child",
+                message="second child task",
+                task_name="Second child",
+                cancellation=CancellationToken(),
+            )
+        assert limited.value.code == "agent_tree_budget_exceeded"
+    finally:
+        await harness.aclose()

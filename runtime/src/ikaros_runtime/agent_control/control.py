@@ -17,6 +17,7 @@ from ..agent_identity import AgentIdentity, AgentThreadSnapshot
 from ..agent_notice import AGENT_NOTICE_STATUSES
 from ..cancellation import CancellationToken
 from ..domain import CommandOutcome, JournalEvent, JsonObject, PreparedTurn
+from ..errors import AgentTreeBudgetExceededError
 from ..run_input import ProviderExecutionSnapshot, RunConfig, RunConfigTemplate
 from ..storage.agent_mailbox import AgentMailboxMessage
 from ..storage.store import SqliteRuntimeStore
@@ -255,6 +256,7 @@ class AgentControlService:
             if existing.latest_run_id is not None:
                 return self._payload(existing, timed_out=False)
 
+        self._assert_agent_tree_budget(parent_run_id, phase="spawn")
         selection = self._execution_selection(
             base_config=parent_config,
             provider_id=provider_id,
@@ -540,6 +542,7 @@ class AgentControlService:
                 "Agent already has an active Run; use send_message for guidance "
                 "or wait for it to settle before starting a follow-up task",
             )
+        self._assert_agent_tree_budget(parent_run_id, phase="followup")
         try:
             capacity = self._reserve_capacity()
         except AgentCapacityError as error:
@@ -876,6 +879,12 @@ class AgentControlService:
         return _ExecutionSelection(
             template=replace(base_config.template, provider=provider)
         )
+
+    def _assert_agent_tree_budget(self, run_id: str, *, phase: str) -> None:
+        try:
+            self._store.assert_agent_tree_budget(run_id, phase=phase)
+        except AgentTreeBudgetExceededError as error:
+            raise AgentControlError(error.reason_code, str(error)) from error
 
     def _communication(
         self,
