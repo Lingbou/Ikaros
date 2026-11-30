@@ -12,6 +12,7 @@ from ..agent_constants import (
 )
 from ..cancellation import CancellationToken
 from ..domain import JsonObject
+from ..json_codec import dumps as json_dumps
 from .core import (
     ToolCall,
     ToolDefinition,
@@ -22,6 +23,11 @@ from .core import (
 
 SPAWN_AGENT_TOOL_NAME = "spawn_agent"
 WAIT_AGENT_TOOL_NAME = "wait_agent"
+LIST_AGENTS_TOOL_NAME = "list_agents"
+INTERRUPT_AGENT_TOOL_NAME = "interrupt_agent"
+CLOSE_AGENT_TOOL_NAME = "close_agent"
+
+
 class AgentBackend(Protocol):
     async def spawn(
         self,
@@ -36,9 +42,31 @@ class AgentBackend(Protocol):
     async def wait(
         self,
         *,
-        thread_id: str,
+        caller_thread_id: str,
+        target: str,
         timeout_ms: int,
         cancellation: CancellationToken,
+    ) -> JsonObject: ...
+
+    async def list_agents(
+        self,
+        *,
+        caller_thread_id: str,
+        path_prefix: str | None,
+    ) -> tuple[JsonObject, ...]: ...
+
+    async def interrupt(
+        self,
+        *,
+        caller_thread_id: str,
+        target: str,
+    ) -> JsonObject: ...
+
+    async def close_agent(
+        self,
+        *,
+        caller_thread_id: str,
+        target: str,
     ) -> JsonObject: ...
 
 
@@ -118,12 +146,12 @@ class SpawnAgentTool:
         except ValueError as error:
             return ToolResult.rejected(
                 call,
-                code=str(getattr(error, "code", "subagent_failed")),
+                code=str(getattr(error, "code", "agent_spawn_failed")),
                 message=str(error),
             )
         except LookupError as error:
             return ToolResult.rejected(
-                call, code="subagent_not_found", message=str(error)
+                call, code="agent_not_found", message=str(error)
             )
         cancellation.raise_if_cancelled()
         status = str(payload.get("status", "failed"))
@@ -163,21 +191,22 @@ class WaitAgentTool:
         return ToolDefinition(
             name=WAIT_AGENT_TOOL_NAME,
             description=(
-                "Wait up to timeoutMs for a spawned child Agent to settle. Returns its "
+                "Wait up to timeoutMs for a spawned child Agent selected by target to "
+                "settle. Returns its "
                 "status and final message when available. Timeout does not cancel the "
                 "child. Default 30000ms; maximum 300000ms."
             ),
             input_schema={
                 "type": "object",
                 "properties": {
-                    "threadId": {"type": "string", "minLength": 1},
+                    "target": {"type": "string", "minLength": 1},
                     "timeoutMs": {
                         "type": "integer",
                         "minimum": 1,
                         "maximum": MAX_WAIT_AGENT_TIMEOUT_MS,
                     },
                 },
-                "required": ["threadId"],
+                "required": ["target"],
                 "additionalProperties": False,
             },
         )
@@ -189,22 +218,21 @@ class WaitAgentTool:
         cancellation: CancellationToken,
         context: ToolExecutionContext,
     ) -> ToolResult:
-        del context
         cancellation.raise_if_cancelled()
         problem = require_exact_arguments(
             call.arguments,
-            required={"threadId"},
+            required={"target"},
             optional={"timeoutMs"},
         )
         if problem is not None:
             return ToolResult.rejected(call, code="invalid_arguments", message=problem)
-        thread_id = call.arguments["threadId"]
+        target = call.arguments["target"]
         timeout_ms = call.arguments.get("timeoutMs", DEFAULT_WAIT_AGENT_TIMEOUT_MS)
-        if not isinstance(thread_id, str) or not thread_id.strip():
+        if not isinstance(target, str) or not target.strip():
             return ToolResult.rejected(
                 call,
                 code="invalid_arguments",
-                message="threadId must be a non-empty string",
+                message="target must be a non-empty string",
             )
         if (
             not isinstance(timeout_ms, int)
@@ -219,7 +247,8 @@ class WaitAgentTool:
             )
         try:
             payload = await self.backend.wait(
-                thread_id=thread_id.strip(),
+                caller_thread_id=context.thread_id,
+                target=target.strip(),
                 timeout_ms=timeout_ms,
                 cancellation=cancellation,
             )
@@ -251,7 +280,7 @@ class WaitAgentTool:
             ok=not timed_out and status == "completed",
             output=output,
             details={
-                "threadId": str(payload.get("threadId", thread_id)),
+                "threadId": str(payload.get("threadId", "")),
                 "runId": str(payload.get("runId", "")),
                 "taskName": str(payload.get("taskName", "")),
                 "nickname": payload.get("nickname"),
@@ -261,8 +290,240 @@ class WaitAgentTool:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class ListAgentsTool:
+    """List live Agents in the caller's persisted root tree."""
+
+    backend: AgentBackend
+
+    @property
+    def definition(self) -> ToolDefinition:
+        return ToolDefinition(
+            name=LIST_AGENTS_TOOL_NAME,
+            description=(
+                "List live child Agents in the current root Agent tree. Optional "
+                "pathPrefix filters by canonical or caller-relative task path."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {"pathPrefix": {"type": "string", "minLength": 1}},
+                "additionalProperties": False,
+            },
+        )
+
+    async def execute(
+        self,
+        call: ToolCall,
+        *,
+        cancellation: CancellationToken,
+        context: ToolExecutionContext,
+    ) -> ToolResult:
+        cancellation.raise_if_cancelled()
+        problem = require_exact_arguments(
+            call.arguments,
+            required=set(),
+            optional={"pathPrefix"},
+        )
+        if problem is not None:
+            return ToolResult.rejected(call, code="invalid_arguments", message=problem)
+        path_prefix = call.arguments.get("pathPrefix")
+        if path_prefix is not None and (
+            not isinstance(path_prefix, str) or not path_prefix.strip()
+        ):
+            return ToolResult.rejected(
+                call,
+                code="invalid_arguments",
+                message="pathPrefix must be a non-empty string",
+            )
+        try:
+            agents = await self.backend.list_agents(
+                caller_thread_id=context.thread_id,
+                path_prefix=path_prefix.strip() if isinstance(path_prefix, str) else None,
+            )
+        except ValueError as error:
+            return ToolResult.rejected(
+                call,
+                code=str(getattr(error, "code", "agent_list_failed")),
+                message=str(error),
+            )
+        cancellation.raise_if_cancelled()
+        return ToolResult(
+            tool_call_id=call.id,
+            tool_name=call.name,
+            ok=True,
+            output=json_dumps(
+                {"agents": list(agents)},
+                ensure_ascii=False,
+                separators=(",", ":"),
+            ),
+            details={"count": len(agents)},
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class InterruptAgentTool:
+    """Interrupt one Agent's active Run without closing its Thread."""
+
+    backend: AgentBackend
+
+    @property
+    def definition(self) -> ToolDefinition:
+        return ToolDefinition(
+            name=INTERRUPT_AGENT_TOOL_NAME,
+            description=(
+                "Interrupt an Agent's current Run and return its previous status. "
+                "The Agent Thread remains open for later follow-up work."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {"target": {"type": "string", "minLength": 1}},
+                "required": ["target"],
+                "additionalProperties": False,
+            },
+            mutating=True,
+        )
+
+    async def execute(
+        self,
+        call: ToolCall,
+        *,
+        cancellation: CancellationToken,
+        context: ToolExecutionContext,
+    ) -> ToolResult:
+        cancellation.raise_if_cancelled()
+        problem = require_exact_arguments(
+            call.arguments,
+            required={"target"},
+            optional=set(),
+        )
+        if problem is not None:
+            return ToolResult.rejected(call, code="invalid_arguments", message=problem)
+        target = call.arguments["target"]
+        if not isinstance(target, str) or not target.strip():
+            return ToolResult.rejected(
+                call,
+                code="invalid_arguments",
+                message="target must be a non-empty string",
+            )
+        try:
+            payload = await self.backend.interrupt(
+                caller_thread_id=context.thread_id,
+                target=target.strip(),
+            )
+        except ValueError as error:
+            return ToolResult.rejected(
+                call,
+                code=str(getattr(error, "code", "agent_interrupt_failed")),
+                message=str(error),
+            )
+        cancellation.raise_if_cancelled()
+        previous_status = str(payload.get("previousStatus", "idle"))
+        task_name = str(payload.get("taskName", ""))
+        interrupted = payload.get("interrupted") is True
+        output = (
+            f"Interrupted Agent {task_name} (previous status: {previous_status})."
+            if interrupted
+            else f"Agent {task_name or target} was already {previous_status}."
+        )
+        return ToolResult(
+            tool_call_id=call.id,
+            tool_name=call.name,
+            ok=True,
+            output=output,
+            details={
+                "threadId": str(payload.get("threadId", "")),
+                "taskName": task_name,
+                "previousStatus": previous_status,
+                "interrupted": interrupted,
+            },
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class CloseAgentTool:
+    """Close one Agent subtree while retaining its history."""
+
+    backend: AgentBackend
+
+    @property
+    def definition(self) -> ToolDefinition:
+        return ToolDefinition(
+            name=CLOSE_AGENT_TOOL_NAME,
+            description=(
+                "Close an Agent and all of its descendants when they are no longer "
+                "needed. Active Runs are interrupted first; Threads and history remain."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {"target": {"type": "string", "minLength": 1}},
+                "required": ["target"],
+                "additionalProperties": False,
+            },
+            mutating=True,
+        )
+
+    async def execute(
+        self,
+        call: ToolCall,
+        *,
+        cancellation: CancellationToken,
+        context: ToolExecutionContext,
+    ) -> ToolResult:
+        cancellation.raise_if_cancelled()
+        problem = require_exact_arguments(
+            call.arguments,
+            required={"target"},
+            optional=set(),
+        )
+        if problem is not None:
+            return ToolResult.rejected(call, code="invalid_arguments", message=problem)
+        target = call.arguments["target"]
+        if not isinstance(target, str) or not target.strip():
+            return ToolResult.rejected(
+                call,
+                code="invalid_arguments",
+                message="target must be a non-empty string",
+            )
+        try:
+            payload = await self.backend.close_agent(
+                caller_thread_id=context.thread_id,
+                target=target.strip(),
+            )
+        except ValueError as error:
+            return ToolResult.rejected(
+                call,
+                code=str(getattr(error, "code", "agent_close_failed")),
+                message=str(error),
+            )
+        cancellation.raise_if_cancelled()
+        closed_ids = payload.get("closedAgentIds")
+        closed_count = len(closed_ids) if isinstance(closed_ids, list) else 0
+        output = (
+            f"Closed {closed_count} Agent Thread(s)."
+            if closed_count
+            else "Agent subtree was already closed."
+        )
+        return ToolResult(
+            tool_call_id=call.id,
+            tool_name=call.name,
+            ok=True,
+            output=output,
+            details={
+                "threadId": str(payload.get("threadId", "")),
+                "closedCount": closed_count,
+                "alreadyClosed": payload.get("alreadyClosed") is True,
+            },
+        )
+
+
 __all__ = [
     "AGENT_TASK_NAME_MAX_CHARS",
+    "CLOSE_AGENT_TOOL_NAME",
+    "CloseAgentTool",
+    "INTERRUPT_AGENT_TOOL_NAME",
+    "InterruptAgentTool",
+    "LIST_AGENTS_TOOL_NAME",
+    "ListAgentsTool",
     "SPAWN_AGENT_TOOL_NAME",
     "WAIT_AGENT_TOOL_NAME",
     "AgentBackend",

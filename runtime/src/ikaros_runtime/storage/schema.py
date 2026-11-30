@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-SCHEMA_VERSION = 19
+SCHEMA_VERSION = 20
 _FILE_CHANGES_SCHEMA = """
 CREATE TABLE file_changes (
     tool_call_item_id TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
@@ -45,13 +45,30 @@ CREATE TABLE threads (
     -- readable by id but never enter the conversation catalog.
     origin TEXT NOT NULL DEFAULT 'user' CHECK (origin IN ('user', 'agent')),
     parent_thread_id TEXT,
-    agent_json TEXT
+    agent_parent_run_id TEXT,
+    agent_path TEXT,
+    agent_depth INTEGER CHECK (agent_depth IS NULL OR agent_depth >= 1),
+    agent_role TEXT,
+    agent_nickname TEXT,
+    CHECK (
+        (parent_thread_id IS NULL AND agent_parent_run_id IS NULL
+         AND agent_path IS NULL AND agent_depth IS NULL
+         AND agent_role IS NULL AND agent_nickname IS NULL)
+        OR
+        (origin = 'agent' AND parent_thread_id IS NOT NULL
+         AND agent_parent_run_id IS NOT NULL AND agent_path IS NOT NULL
+         AND agent_depth IS NOT NULL)
+    )
 );
 
 CREATE UNIQUE INDEX threads_client_request_id_idx
 ON threads(client_request_id) WHERE client_request_id IS NOT NULL;
 CREATE INDEX threads_parent_idx
 ON threads(parent_thread_id) WHERE parent_thread_id IS NOT NULL;
+CREATE UNIQUE INDEX threads_agent_path_idx
+ON threads(agent_path) WHERE agent_path IS NOT NULL;
+CREATE INDEX threads_agent_parent_run_idx
+ON threads(agent_parent_run_id) WHERE agent_parent_run_id IS NOT NULL;
 CREATE INDEX threads_active_catalog_order_idx
 ON threads(updated_at DESC, id ASC) WHERE archived_at IS NULL;
 CREATE INDEX threads_archived_catalog_order_idx

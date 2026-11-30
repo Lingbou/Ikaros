@@ -217,7 +217,12 @@ function toolCallSummary(event: ToolCallEvent): string {
     case "spawn_agent":
       return oneLine(args.task_name ?? args.message, 110);
     case "wait_agent":
-      return oneLine(args.threadId, 90);
+      return oneLine(args.target, 90);
+    case "list_agents":
+      return oneLine(args.pathPrefix ?? "all live agents", 90);
+    case "interrupt_agent":
+    case "close_agent":
+      return oneLine(args.target, 90);
     case "thread_create":
       return oneLine(args.title ?? args.workspace, 90);
     case "thread_send": {

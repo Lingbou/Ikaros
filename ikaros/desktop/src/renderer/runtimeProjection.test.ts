@@ -1642,6 +1642,94 @@ describe("Runtime Turn model selection", () => {
 });
 
 describe("Agent completion notices", () => {
+  it("projects Agent control tool labels and result summaries", () => {
+    const agentItem = (
+      id: string,
+      kind: "tool_call" | "tool_result",
+      toolName: "list_agents" | "interrupt_agent" | "close_agent",
+      data: Record<string, unknown>,
+      status = "completed",
+    ) => ({
+      id,
+      turnId: "turn-agent-control",
+      runId: "run-agent-control",
+      ordinal: 1,
+      kind,
+      role: kind === "tool_call" ? "assistant" : "tool",
+      status,
+      content: kind === "tool_call" ? "" : "{}",
+      data: { stepId: "step-agent-control", toolName, ...data },
+      createdAt: "2026-08-11T12:00:00.000Z",
+      updatedAt: "2026-08-11T12:00:00.000Z",
+    });
+    const [thread] = replayRuntimeEvents(projectRuntimeThreads([summary]), [
+      event(2, "item.completed", "turn-agent-control", "run-agent-control", "call-list", {
+        item: agentItem("call-list", "tool_call", "list_agents", {
+          callId: "provider-call-list",
+          arguments: { pathPrefix: "root/research" },
+        }),
+      }),
+      event(3, "item.completed", "turn-agent-control", "run-agent-control", "result-list", {
+        item: agentItem("result-list", "tool_result", "list_agents", {
+          callId: "provider-result-list",
+          toolCallItemId: "call-list",
+          result: { output: "{\"agents\":[]}" },
+        }),
+      }),
+      event(4, "item.completed", "turn-agent-control", "run-agent-control", "call-interrupt", {
+        item: agentItem("call-interrupt", "tool_call", "interrupt_agent", {
+          callId: "provider-call-interrupt",
+          arguments: { target: "thread-child" },
+        }),
+      }),
+      event(5, "item.completed", "turn-agent-control", "run-agent-control", "result-interrupt", {
+        item: agentItem("result-interrupt", "tool_result", "interrupt_agent", {
+          callId: "provider-result-interrupt",
+          toolCallItemId: "call-interrupt",
+          result: { output: "Interrupted Agent" },
+        }),
+      }),
+      event(6, "item.completed", "turn-agent-control", "run-agent-control", "call-close", {
+        item: agentItem("call-close", "tool_call", "close_agent", {
+          callId: "provider-call-close",
+          arguments: { target: "root/research" },
+        }),
+      }),
+      event(7, "item.completed", "turn-agent-control", "run-agent-control", "result-close", {
+        item: agentItem(
+          "result-close",
+          "tool_result",
+          "close_agent",
+          {
+            callId: "provider-result-close",
+            toolCallItemId: "call-close",
+            result: { errorCode: "agent_not_found", output: "Agent target was not found" },
+          },
+          "failed",
+        ),
+      }),
+    ]);
+
+    const projected = thread?.branches[0]?.turns[0]?.events ?? [];
+    expect(projected.filter((item) => item.type === "tool_call")).toMatchObject([
+      { toolName: "list_agents", label: { source: "app", kind: "tool.listAgents" } },
+      { toolName: "interrupt_agent", label: { source: "app", kind: "tool.interruptAgent" } },
+      { toolName: "close_agent", label: { source: "app", kind: "tool.closeAgent" } },
+    ]);
+    expect(projected.filter((item) => item.type === "tool_result")).toMatchObject([
+      { toolName: "list_agents", summary: { source: "app", kind: "result.agentListed" } },
+      {
+        toolName: "interrupt_agent",
+        summary: { source: "app", kind: "result.agentInterrupted" },
+      },
+      {
+        toolName: "close_agent",
+        status: "error",
+        summary: { source: "app", kind: "result.agentCloseFailed" },
+      },
+    ]);
+  });
+
   it("attaches agent.notice to the parent Turn without creating a new Turn", () => {
     const initial = projectRuntimeThreads([summary]);
     const projected = replayRuntimeEvents(initial, [

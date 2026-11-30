@@ -6,7 +6,7 @@
       "kind": "response",
       "method": "initialize",
       "requestParams": {
-        "protocolVersion": 13,
+        "protocolVersion": 14,
         "client": {
           "name": "golden-client",
           "version": "1.0.0"
@@ -16,7 +16,7 @@
         "jsonrpc": "2.0",
         "id": 1,
         "result": {
-          "protocolVersion": 13,
+          "protocolVersion": 14,
           "server": {
             "name": "ikaros-runtime",
             "version": "0.1.0"
@@ -633,7 +633,7 @@
         "method": "event",
         "params": {
           "seq": 1,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "thread.created",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -670,7 +670,7 @@
         "method": "event",
         "params": {
           "seq": 2,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "thread.renamed",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -701,7 +701,7 @@
         "method": "event",
         "params": {
           "seq": 3,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "thread.archived",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -731,7 +731,7 @@
         "method": "event",
         "params": {
           "seq": 4,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "thread.unarchived",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -761,7 +761,7 @@
         "method": "event",
         "params": {
           "seq": 5,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "item.completed",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -978,7 +978,7 @@
         "method": "event",
         "params": {
           "seq": 6,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "run.state_changed",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -1002,7 +1002,7 @@
         "method": "event",
         "params": {
           "seq": 7,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "run.state_changed",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -1026,7 +1026,7 @@
         "method": "event",
         "params": {
           "seq": 8,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "model.input_prepared",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -1145,7 +1145,7 @@
         "method": "event",
         "params": {
           "seq": 9,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "item.started",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -1189,7 +1189,7 @@
         "method": "event",
         "params": {
           "seq": 10,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "model.response_finished",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -1228,7 +1228,7 @@
         "method": "event",
         "params": {
           "seq": 11,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "process.recorded",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -1279,7 +1279,7 @@
         "method": "event",
         "params": {
           "seq": 12,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "process.recorded",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -1330,7 +1330,7 @@
         "method": "event",
         "params": {
           "seq": 13,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "process.recorded",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -1381,7 +1381,7 @@
         "method": "event",
         "params": {
           "seq": 14,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "item.completed",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -1426,7 +1426,7 @@
         "method": "event",
         "params": {
           "seq": 15,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "item.completed",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -1491,7 +1491,7 @@
         "method": "event",
         "params": {
           "seq": 16,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "model.input_prepared",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -1576,7 +1576,7 @@
         "method": "event",
         "params": {
           "seq": 17,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "item.started",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -1621,7 +1621,7 @@
         "method": "event",
         "params": {
           "seq": 18,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "model.response_finished",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -1660,7 +1660,7 @@
         "method": "event",
         "params": {
           "seq": 19,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "item.completed",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -1706,7 +1706,7 @@
         "method": "event",
         "params": {
           "seq": 20,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "item.completed",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -1771,7 +1771,7 @@
         "method": "event",
         "params": {
           "seq": 21,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "model.input_prepared",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -1872,7 +1872,7 @@
         "method": "event",
         "params": {
           "seq": 22,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "item.started",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -1909,7 +1909,7 @@
         "method": "event",
         "params": {
           "seq": 23,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "item.delta",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -1934,7 +1934,7 @@
         "method": "event",
         "params": {
           "seq": 24,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "item.delta",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -1959,7 +1959,7 @@
         "method": "event",
         "params": {
           "seq": 25,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "item.completed",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -1996,7 +1996,7 @@
         "method": "event",
         "params": {
           "seq": 26,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "model.response_finished",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -2035,7 +2035,7 @@
         "method": "event",
         "params": {
           "seq": 27,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "run.settled",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -2060,7 +2060,7 @@
         "method": "event",
         "params": {
           "seq": 28,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "run.steered",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -2104,7 +2104,7 @@
         "method": "event",
         "params": {
           "seq": 29,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "item.completed",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -2220,7 +2220,7 @@
         "method": "event",
         "params": {
           "seq": 30,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "run.state_changed",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -2244,7 +2244,7 @@
         "method": "event",
         "params": {
           "seq": 31,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "run.state_changed",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -2268,7 +2268,7 @@
         "method": "event",
         "params": {
           "seq": 32,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "model.input_prepared",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -2480,7 +2480,7 @@
         "method": "event",
         "params": {
           "seq": 33,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "item.started",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -2525,7 +2525,7 @@
         "method": "event",
         "params": {
           "seq": 34,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "model.response_finished",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -2558,7 +2558,7 @@
         "method": "event",
         "params": {
           "seq": 35,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "item.completed",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -2604,7 +2604,7 @@
         "method": "event",
         "params": {
           "seq": 36,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "item.completed",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -2660,7 +2660,7 @@
         "method": "event",
         "params": {
           "seq": 37,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "file.change_recorded",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -2711,7 +2711,7 @@
         "method": "event",
         "params": {
           "seq": 38,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "run.settled",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -2736,7 +2736,7 @@
         "method": "event",
         "params": {
           "seq": 39,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "item.completed",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -2829,7 +2829,7 @@
         "method": "event",
         "params": {
           "seq": 40,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "run.state_changed",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -2853,7 +2853,7 @@
         "method": "event",
         "params": {
           "seq": 41,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "run.state_changed",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -2877,7 +2877,7 @@
         "method": "event",
         "params": {
           "seq": 42,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "model.input_prepared",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -3145,7 +3145,7 @@
         "method": "event",
         "params": {
           "seq": 43,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "item.started",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -3182,7 +3182,7 @@
         "method": "event",
         "params": {
           "seq": 44,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "item.delta",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -3207,7 +3207,7 @@
         "method": "event",
         "params": {
           "seq": 45,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "item.completed",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -3244,7 +3244,7 @@
         "method": "event",
         "params": {
           "seq": 46,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "model.response_finished",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -3277,7 +3277,7 @@
         "method": "event",
         "params": {
           "seq": 47,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "context.compacted",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -3442,7 +3442,7 @@
         "method": "event",
         "params": {
           "seq": 48,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "model.input_prepared",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -3576,7 +3576,7 @@
         "method": "event",
         "params": {
           "seq": 49,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "model.response_finished",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -3609,7 +3609,7 @@
         "method": "event",
         "params": {
           "seq": 50,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "run.settled",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
@@ -3634,7 +3634,7 @@
         "method": "event",
         "params": {
           "seq": 51,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "thread.created",
           "threadId": "thread_0000000000000000000000000000001b",
           "branchId": "branch_0000000000000000000000000000001c",
@@ -3660,6 +3660,7 @@
             },
             "origin": "agent",
             "agent": {
+              "parentRunId": "run_00000000000000000000000000000012",
               "parentThreadId": "thread_00000000000000000000000000000001",
               "path": "root/golden-child",
               "depth": 1,
@@ -3678,7 +3679,7 @@
         "method": "event",
         "params": {
           "seq": 52,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "item.completed",
           "threadId": "thread_0000000000000000000000000000001b",
           "branchId": "branch_0000000000000000000000000000001c",
@@ -3771,7 +3772,7 @@
         "method": "event",
         "params": {
           "seq": 53,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "run.state_changed",
           "threadId": "thread_0000000000000000000000000000001b",
           "branchId": "branch_0000000000000000000000000000001c",
@@ -3795,7 +3796,7 @@
         "method": "event",
         "params": {
           "seq": 54,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "run.state_changed",
           "threadId": "thread_0000000000000000000000000000001b",
           "branchId": "branch_0000000000000000000000000000001c",
@@ -3819,7 +3820,7 @@
         "method": "event",
         "params": {
           "seq": 55,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "model.input_prepared",
           "threadId": "thread_0000000000000000000000000000001b",
           "branchId": "branch_0000000000000000000000000000001c",
@@ -3924,7 +3925,7 @@
         "method": "event",
         "params": {
           "seq": 56,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "item.started",
           "threadId": "thread_0000000000000000000000000000001b",
           "branchId": "branch_0000000000000000000000000000001c",
@@ -3961,7 +3962,7 @@
         "method": "event",
         "params": {
           "seq": 57,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "item.delta",
           "threadId": "thread_0000000000000000000000000000001b",
           "branchId": "branch_0000000000000000000000000000001c",
@@ -3986,7 +3987,7 @@
         "method": "event",
         "params": {
           "seq": 58,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "item.completed",
           "threadId": "thread_0000000000000000000000000000001b",
           "branchId": "branch_0000000000000000000000000000001c",
@@ -4023,7 +4024,7 @@
         "method": "event",
         "params": {
           "seq": 59,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "model.response_finished",
           "threadId": "thread_0000000000000000000000000000001b",
           "branchId": "branch_0000000000000000000000000000001c",
@@ -4056,7 +4057,7 @@
         "method": "event",
         "params": {
           "seq": 60,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "run.settled",
           "threadId": "thread_0000000000000000000000000000001b",
           "branchId": "branch_0000000000000000000000000000001c",
@@ -4081,11 +4082,11 @@
         "method": "event",
         "params": {
           "seq": 61,
-          "schemaVersion": 12,
+          "schemaVersion": 13,
           "type": "agent.notice",
           "threadId": "thread_00000000000000000000000000000001",
           "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000017",
+          "turnId": "turn_00000000000000000000000000000011",
           "runId": null,
           "itemId": null,
           "timestamp": "2026-08-15T12:00:00.061Z",
@@ -4097,7 +4098,7 @@
             "status": "completed",
             "summary": "Golden child completed",
             "content": "<subagent_notification>\n{\"agent_path\":\"root/golden-child\",\"agent_thread_id\":\"thread_0000000000000000000000000000001b\",\"title\":\"Golden child\",\"status\":\"completed\",\"summary\":\"Golden child completed\"}\n</subagent_notification>",
-            "turnId": "turn_00000000000000000000000000000017"
+            "turnId": "turn_00000000000000000000000000000011"
           }
         }
       }

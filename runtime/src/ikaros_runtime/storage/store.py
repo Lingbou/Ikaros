@@ -7,7 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, Self
 
-from ..agent_identity import AgentIdentity
+from ..agent_identity import AgentIdentity, AgentThreadSnapshot
 from ..agent_notice import AGENT_NOTICE_STATUSES, render_agent_notice_content
 from ..attachments import (
     AttachmentRef,
@@ -50,6 +50,16 @@ from ..run_input import (
 from ..security import response_values_contain_protected_value
 from ..tools.core import ToolCall
 from ..tools.thread_read import MAX_THREAD_READ_CHARS
+from .agent_threads import (
+    active_agent_child_count,
+    agent_path_exists,
+    agent_subtree,
+    agent_thread_id_by_client_request_id,
+    agent_thread_record,
+    agent_threads_in_root,
+    parent_run_id_for_child_run,
+    root_thread_id,
+)
 from .context_history import load_context_for_revision, select_context_revision
 from .file_changes import get_file_change, resolve_file_tool_path
 from .history_read import (
@@ -392,7 +402,8 @@ class SqliteRuntimeStore:
             existing = self._connection.execute(
                 """
                 SELECT id, title, default_branch_id, workspace_json, created_at, updated_at,
-                       archived_at
+                       archived_at, origin, parent_thread_id, agent_parent_run_id,
+                       agent_path, agent_depth, agent_role, agent_nickname
                 FROM threads WHERE client_request_id = ?
                 """,
                 (client_request_id,),
@@ -404,7 +415,24 @@ class SqliteRuntimeStore:
                     expected_workspace = managed_workspace(
                         str(existing["id"]), str(existing["created_at"])
                     )
-                if existing["title"] != title or existing_workspace != expected_workspace:
+                existing_identity = (
+                    AgentIdentity(
+                        parent_run_id=str(existing["agent_parent_run_id"]),
+                        parent_thread_id=str(existing["parent_thread_id"]),
+                        path=str(existing["agent_path"]),
+                        depth=int(existing["agent_depth"]),
+                        role=existing["agent_role"],
+                        nickname=existing["agent_nickname"],
+                    )
+                    if existing["agent_path"] is not None
+                    else None
+                )
+                if (
+                    existing["title"] != title
+                    or existing_workspace != expected_workspace
+                    or existing["origin"] != origin
+                    or existing_identity != agent
+                ):
                     raise LookupError(
                         "clientRequestId was already used with different thread.create parameters"
                     )
@@ -470,8 +498,9 @@ class SqliteRuntimeStore:
                 INSERT INTO threads(
                     id, title, title_source, default_branch_id, workspace_json,
                     created_at, updated_at, client_request_id, origin, parent_thread_id,
-                    agent_json
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    agent_parent_run_id, agent_path, agent_depth, agent_role,
+                    agent_nickname
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     thread_id,
@@ -486,7 +515,11 @@ class SqliteRuntimeStore:
                     client_request_id,
                     origin,
                     agent.parent_thread_id if agent is not None else None,
-                    canonical_json(agent.to_wire()) if agent is not None else None,
+                    agent.parent_run_id if agent is not None else None,
+                    agent.path if agent is not None else None,
+                    agent.depth if agent is not None else None,
+                    agent.role if agent is not None else None,
+                    agent.nickname if agent is not None else None,
                 ),
             )
             self._connection.execute(
@@ -522,15 +555,83 @@ class SqliteRuntimeStore:
     def agent_identity(self, thread_id: str) -> AgentIdentity | None:
         """Tree identity of an agent Thread; user Threads have none."""
         row = self._connection.execute(
-            "SELECT agent_json FROM threads WHERE id = ?", (thread_id,)
+            """
+            SELECT parent_thread_id, agent_parent_run_id, agent_path, agent_depth,
+                   agent_role, agent_nickname
+            FROM threads WHERE id = ?
+            """,
+            (thread_id,),
         ).fetchone()
         if row is None:
             raise LookupError("thread does not exist")
-        if row["agent_json"] is None:
+        if row["agent_path"] is None:
             return None
-        import json
+        return AgentIdentity(
+            parent_run_id=str(row["agent_parent_run_id"]),
+            parent_thread_id=str(row["parent_thread_id"]),
+            path=str(row["agent_path"]),
+            depth=int(row["agent_depth"]),
+            role=row["agent_role"],
+            nickname=row["agent_nickname"],
+        )
 
-        return AgentIdentity.from_wire(json.loads(row["agent_json"]))
+    def agent_thread(self, thread_id: str) -> AgentThreadSnapshot | None:
+        return agent_thread_record(self._connection, thread_id)
+
+    def agent_thread_id_for_client_request_id(
+        self,
+        client_request_id: str,
+    ) -> str | None:
+        return agent_thread_id_by_client_request_id(
+            self._connection,
+            client_request_id,
+        )
+
+    def agent_root_thread_id(self, thread_id: str) -> str:
+        return root_thread_id(self._connection, thread_id)
+
+    def active_agent_child_count(self, parent_run_id: str) -> int:
+        return active_agent_child_count(self._connection, parent_run_id)
+
+    def agent_parent_run_id_for_child_run(self, child_run_id: str) -> str | None:
+        return parent_run_id_for_child_run(self._connection, child_run_id)
+
+    def agent_threads_in_root(
+        self,
+        *,
+        root_thread_id: str,
+        include_closed: bool,
+    ) -> tuple[AgentThreadSnapshot, ...]:
+        return agent_threads_in_root(
+            self._connection,
+            root_thread_id=root_thread_id,
+            include_closed=include_closed,
+        )
+
+    def agent_subtree(
+        self,
+        *,
+        thread_id: str,
+        include_closed: bool,
+    ) -> tuple[AgentThreadSnapshot, ...]:
+        return agent_subtree(
+            self._connection,
+            thread_id=thread_id,
+            include_closed=include_closed,
+        )
+
+    def agent_path_exists(self, path: str) -> bool:
+        return agent_path_exists(self._connection, path)
+
+    def unique_agent_path(self, path: str) -> str:
+        candidate = path
+        suffix = 2
+        while self.agent_path_exists(candidate):
+            parent, _, segment = path.rpartition("/")
+            suffix_text = f"-{suffix}"
+            candidate = f"{parent}/{segment[: 40 - len(suffix_text)].rstrip('-')}{suffix_text}"
+            suffix += 1
+        return candidate
 
     def get_thread(self, thread_id: str) -> ThreadMetadata:
         return get_thread_metadata(self._connection, thread_id=thread_id)
@@ -963,6 +1064,8 @@ class SqliteRuntimeStore:
         child_identity = self.agent_identity(child_run.thread_id)
         if child_identity is None:
             return None
+        if parent_run_id is None:
+            parent_run_id = self.agent_parent_run_id_for_child_run(child_run_id)
         existing = self._connection.execute(
             "SELECT 1 FROM agent_notices WHERE child_run_id = ?",
             (child_run_id,),

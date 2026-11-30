@@ -353,6 +353,54 @@ const SEARCH_TOOL_RESULTS: Record<
 const MEMORY_TOOL_NAME = "memory";
 const SPAWN_AGENT_TOOL_NAME = "spawn_agent";
 const WAIT_AGENT_TOOL_NAME = "wait_agent";
+const LIST_AGENTS_TOOL_NAME = "list_agents";
+const INTERRUPT_AGENT_TOOL_NAME = "interrupt_agent";
+const CLOSE_AGENT_TOOL_NAME = "close_agent";
+
+const AGENT_TOOL_LABELS = {
+  [SPAWN_AGENT_TOOL_NAME]: "tool.spawnAgent",
+  [WAIT_AGENT_TOOL_NAME]: "tool.waitAgent",
+  [LIST_AGENTS_TOOL_NAME]: "tool.listAgents",
+  [INTERRUPT_AGENT_TOOL_NAME]: "tool.interruptAgent",
+  [CLOSE_AGENT_TOOL_NAME]: "tool.closeAgent",
+} as const satisfies Record<string, AppEventTextKind>;
+
+type AgentToolName = keyof typeof AGENT_TOOL_LABELS;
+
+function isAgentTool(name: string): name is AgentToolName {
+  return Object.hasOwn(AGENT_TOOL_LABELS, name);
+}
+
+const AGENT_TOOL_RESULTS: Record<
+  AgentToolName,
+  Record<ToolResultEvent["status"], AppEventTextKind>
+> = {
+  [SPAWN_AGENT_TOOL_NAME]: {
+    success: "result.agentStarted",
+    error: "result.agentSpawnFailed",
+    interrupted: "result.agentSpawnFailed",
+  },
+  [WAIT_AGENT_TOOL_NAME]: {
+    success: "result.agentWaitCompleted",
+    error: "result.agentWaitFailed",
+    interrupted: "result.agentWaitInterrupted",
+  },
+  [LIST_AGENTS_TOOL_NAME]: {
+    success: "result.agentListed",
+    error: "result.agentListFailed",
+    interrupted: "result.agentListFailed",
+  },
+  [INTERRUPT_AGENT_TOOL_NAME]: {
+    success: "result.agentInterrupted",
+    error: "result.agentInterruptFailed",
+    interrupted: "result.agentInterruptFailed",
+  },
+  [CLOSE_AGENT_TOOL_NAME]: {
+    success: "result.agentClosed",
+    error: "result.agentCloseFailed",
+    interrupted: "result.agentCloseFailed",
+  },
+};
 
 type MemoryAction = "save" | "search";
 
@@ -440,6 +488,9 @@ function projectThreadResultDetails(
 const SESSION_TOOL_NAMES = new Set([
   SPAWN_AGENT_TOOL_NAME,
   WAIT_AGENT_TOOL_NAME,
+  LIST_AGENTS_TOOL_NAME,
+  INTERRUPT_AGENT_TOOL_NAME,
+  CLOSE_AGENT_TOOL_NAME,
   "thread_create",
   "thread_send",
   "thread_archive",
@@ -732,10 +783,8 @@ export function applyRuntimeEvent(threads: Thread[], event: RuntimeJournalEvent)
                 ? appEventText(THREAD_TOOL_LABELS[toolName])
                 : toolName === MEMORY_TOOL_NAME
                   ? appEventText("tool.memory")
-                  : toolName === SPAWN_AGENT_TOOL_NAME
-                    ? appEventText("tool.spawnAgent")
-                    : toolName === WAIT_AGENT_TOOL_NAME
-                      ? appEventText("tool.waitAgent")
+                  : isAgentTool(toolName)
+                    ? appEventText(AGENT_TOOL_LABELS[toolName])
                     : externalEventText(toolName),
         status: toolStatus(item.status),
         arguments: projectToolArguments(toolName, item.data.arguments),
@@ -799,20 +848,8 @@ export function applyRuntimeEvent(threads: Thread[], event: RuntimeJournalEvent)
               ? appEventText(SEARCH_TOOL_RESULTS[toolName][resultStatus])
               : threadTool
                 ? appEventText(THREAD_TOOL_RESULTS[toolName][resultStatus])
-                : toolName === SPAWN_AGENT_TOOL_NAME
-                  ? appEventText(
-                      resultStatus === "success"
-                        ? "result.agentStarted"
-                        : "result.agentSpawnFailed",
-                    )
-                  : toolName === WAIT_AGENT_TOOL_NAME
-                    ? appEventText(
-                        resultStatus === "success"
-                          ? "result.agentWaitCompleted"
-                          : resultStatus === "interrupted"
-                            ? "result.agentWaitInterrupted"
-                            : "result.agentWaitFailed",
-                      )
+                : isAgentTool(toolName)
+                  ? appEventText(AGENT_TOOL_RESULTS[toolName][resultStatus])
                   : memoryAction === undefined
                     ? externalEventText(toolName)
                     : appEventText(MEMORY_TOOL_RESULTS[memoryAction][resultStatus]),
