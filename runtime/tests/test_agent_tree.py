@@ -44,7 +44,6 @@ def test_agent_tree_resolves_root_includes_closed_agents_and_profiles(tmp_path: 
         root_turn = prepare_turn(
             store,
             thread_id=root.id,
-            branch_id=root.default_branch_id,
             content="root task",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -62,7 +61,6 @@ def test_agent_tree_resolves_root_includes_closed_agents_and_profiles(tmp_path: 
         child_turn = prepare_turn(
             store,
             thread_id=child.id,
-            branch_id=child.default_branch_id,
             content="research task",
             provider_id="scripted",
             model_id="scripted-v2",
@@ -85,7 +83,6 @@ def test_agent_tree_resolves_root_includes_closed_agents_and_profiles(tmp_path: 
         prepare_turn(
             store,
             thread_id=grandchild.id,
-            branch_id=grandchild.default_branch_id,
             content="deep task",
             provider_id="scripted",
             model_id="scripted-v1",

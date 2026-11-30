@@ -479,7 +479,6 @@ def test_run_config_composes_its_template_without_duplicating_contract_fields() 
         template,
         user_item_id="item_test",
         thread_id="thread_test",
-        branch_id="branch_test",
         turn_id="turn_test",
         run_id="run_test",
         workspace=None,
@@ -488,7 +487,6 @@ def test_run_config_composes_its_template_without_duplicating_contract_fields() 
     assert tuple(field.name for field in fields(run_input_module.RunConfig)) == (
         "user_item_id",
         "thread_id",
-        "branch_id",
         "turn_id",
         "run_id",
         "workspace",

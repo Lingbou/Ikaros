@@ -225,8 +225,6 @@ _FIXED_MEMORY_PROVENANCE_STATUSES = frozenset(
     {"not_applicable", "available", "unavailable"}
 )
 _GENERATED_ID_PREFIXES = {
-    "branchId": "branch_",
-    "defaultBranchId": "branch_",
     "itemId": "item_",
     "memoryId": "memory_",
     "runId": "run_",
@@ -258,8 +256,6 @@ _FIXED_RESPONSE_KEYS = frozenset(
         "activityDate",
         "archivedAt",
         "arguments",
-        "branchId",
-        "branch",
         "callId",
         "cachedInputTokens",
         "cancelled",
@@ -281,7 +277,6 @@ _FIXED_RESPONSE_KEYS = frozenset(
         "dailyUsageBuckets",
         "description",
         "diagnostics",
-        "defaultBranchId",
         "delta",
         "displayName",
         "durationMs",
@@ -661,8 +656,6 @@ def _generated_record_id_prefix(path: tuple[str, ...]) -> str | None:
     if len(path) < 2:
         return None
     return {
-        "branch": "branch_",
-        "branches": "branch_",
         "item": "item_",
         "items": "item_",
         "memory": "memory_",

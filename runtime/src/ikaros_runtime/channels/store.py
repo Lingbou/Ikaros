@@ -13,7 +13,7 @@ from pathlib import Path
 
 from ..domain import utc_now
 
-CHANNEL_SCHEMA_VERSION = 1
+CHANNEL_SCHEMA_VERSION = 2
 CHANNEL_DATABASE_INCOMPATIBLE = "channel database schema is incompatible; reset required"
 
 _SCHEMA = """
@@ -22,7 +22,6 @@ CREATE TABLE channel_bindings (
     account_id TEXT NOT NULL,
     chat_id TEXT NOT NULL,
     thread_id TEXT NOT NULL,
-    branch_id TEXT NOT NULL,
     owner_user_id TEXT,
     owner_username TEXT,
     created_at TEXT NOT NULL,
@@ -74,7 +73,6 @@ class ChannelBinding:
     account_id: str
     chat_id: str
     thread_id: str
-    branch_id: str
     owner_user_id: str | None
     owner_username: str | None
     created_at: str
@@ -197,7 +195,6 @@ class ChannelStore:
         account_id: str,
         chat_id: str,
         thread_id: str,
-        branch_id: str,
         owner_user_id: str | None,
         owner_username: str | None,
     ) -> ChannelBinding:
@@ -211,12 +208,11 @@ class ChannelStore:
             created_at = str(existing["created_at"]) if existing is not None else timestamp
             self._connection.execute(
                 """INSERT INTO channel_bindings(
-                       channel_id, account_id, chat_id, thread_id, branch_id,
+                       channel_id, account_id, chat_id, thread_id,
                        owner_user_id, owner_username, created_at, updated_at
-                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                    ON CONFLICT(channel_id, account_id, chat_id) DO UPDATE SET
                        thread_id = excluded.thread_id,
-                       branch_id = excluded.branch_id,
                        owner_user_id = COALESCE(
                            excluded.owner_user_id, channel_bindings.owner_user_id
                        ),
@@ -229,7 +225,6 @@ class ChannelStore:
                     account_id,
                     chat_id,
                     thread_id,
-                    branch_id,
                     owner_user_id,
                     owner_username,
                     created_at,
@@ -390,7 +385,6 @@ def _binding_from_row(row: sqlite3.Row | None) -> ChannelBinding | None:
         account_id=str(row["account_id"]),
         chat_id=str(row["chat_id"]),
         thread_id=str(row["thread_id"]),
-        branch_id=str(row["branch_id"]),
         owner_user_id=_optional_string(row["owner_user_id"]),
         owner_username=_optional_string(row["owner_username"]),
         created_at=str(row["created_at"]),

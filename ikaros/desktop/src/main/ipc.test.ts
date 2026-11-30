@@ -385,7 +385,6 @@ describe("desktop window controls", () => {
     const first = {
       id: "thread-1",
       title: "First",
-      defaultBranchId: "branch-1",
       workspace: null,
       createdAt: "2026-08-14T00:00:00.000Z",
       updatedAt: "2026-08-14T00:00:00.000Z",
@@ -451,9 +450,9 @@ describe("desktop window controls", () => {
     ],
     [
       "ikaros:runtime:turn-list",
-      [{ threadId: "thread-1", branchId: "branch-1", cursor: "older", limit: 25 }],
+      [{ threadId: "thread-1", cursor: "older", limit: 25 }],
       "turn.list",
-      { threadId: "thread-1", branchId: "branch-1", cursor: "older", limit: 25 },
+      { threadId: "thread-1", cursor: "older", limit: 25 },
     ],
     ["ikaros:runtime:provider-list", [], "provider.list", undefined],
     [
@@ -716,7 +715,6 @@ describe("desktop window controls", () => {
       seq: 1,
       type: "thread.created",
       threadId: "thread-1",
-      branchId: "branch-1",
       turnId: null,
       runId: null,
       itemId: null,
@@ -788,7 +786,6 @@ describe("desktop window controls", () => {
         schemaVersion: 10,
         type: "process.recorded",
         threadId: "thread-1",
-        branchId: "branch-1",
         turnId: "turn-1",
         runId: "run-1",
         itemId: "call-1",

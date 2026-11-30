@@ -119,7 +119,6 @@ class AgentNotice:
             raise ValueError("Agent notice payload fields are invalid")
         if (
             event.thread_id is None
-            or event.branch_id is None
             or event.turn_id is None
             or event.run_id is not None
             or event.item_id is not None

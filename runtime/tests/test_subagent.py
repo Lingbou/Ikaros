@@ -249,7 +249,6 @@ class _Harness:
     scheduler: AgentScheduler
     parent_run_id: str
     parent_thread_id: str
-    parent_branch_id: str
     enqueued: list[str]
     baseline_seq: int
 
@@ -359,7 +358,6 @@ def _setup(
     turn = prepare_turn(
         store,
         thread_id=thread.id,
-        branch_id=thread.default_branch_id,
         content=parent_content,
         provider_id="scripted",
         model_id="scripted-v1",
@@ -373,7 +371,6 @@ def _setup(
         scheduler=scheduler,
         parent_run_id=turn.run_id,
         parent_thread_id=thread.id,
-        parent_branch_id=thread.default_branch_id,
         enqueued=enqueued,
         baseline_seq=store.latest_sequence(),
     )
@@ -488,7 +485,6 @@ async def test_spawn_returns_before_child_and_completion_is_model_visible(
 
         page = harness.store.list_turn_page(
             thread_id=harness.parent_thread_id,
-            branch_id=harness.parent_branch_id,
             cursor=None,
             limit=10,
         )
@@ -508,7 +504,6 @@ async def test_spawn_returns_before_child_and_completion_is_model_visible(
         next_turn = prepare_turn(
             harness.store,
             thread_id=harness.parent_thread_id,
-            branch_id=harness.parent_branch_id,
             content="review child result",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -517,7 +512,7 @@ async def test_spawn_returns_before_child_and_completion_is_model_visible(
         config = harness.store.get_run_config(next_turn.run_id)
         snapshot, records = select_context_revision(
             harness.store._connection,
-            branch_id=harness.parent_branch_id,
+            thread_id=harness.parent_thread_id,
             turn_id=next_turn.turn_id,
             run_id=next_turn.run_id,
             config=config,
@@ -842,7 +837,6 @@ def test_store_persists_steer_input_for_a_queued_run(tmp_path: Path) -> None:
         turn = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="queued task",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -1556,7 +1550,6 @@ async def test_followup_task_requires_scheduler_capacity(tmp_path: Path) -> None
         blocker_turn = prepare_turn(
             harness.store,
             thread_id=blocker.id,
-            branch_id=blocker.default_branch_id,
             content="blocker task",
             provider_id="scripted",
             model_id="scripted-v1",

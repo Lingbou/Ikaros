@@ -56,7 +56,7 @@ class TurnService:
         self._execution_policy = execution_policy
 
     def start_turn(self, params: dict[str, Any]) -> CommandOutcome:
-        required = {"threadId", "branchId", "content", "providerId", "modelId"}
+        required = {"threadId", "content", "providerId", "modelId"}
         allowed = required | {"clientRequestId", "attachments"}
         if not required <= set(params) or not set(params) <= allowed:
             raise InvalidParamsError("turn.start fields do not match the required schema")
@@ -78,7 +78,6 @@ class TurnService:
             try:
                 existing = self._store.find_turn_by_client_request_id(
                     thread_id=values["threadId"],
-                    branch_id=values["branchId"],
                     content=content,
                     provider_id=values["providerId"],
                     model_id=values["modelId"],
@@ -93,7 +92,6 @@ class TurnService:
                         "turnId": existing.turn_id,
                         "runId": existing.run_id,
                         "threadId": existing.thread_id,
-                        "branchId": existing.branch_id,
                     }
                 )
         try:
@@ -114,7 +112,6 @@ class TurnService:
         try:
             prepared = self._store.prepare_turn(
                 thread_id=values["threadId"],
-                branch_id=values["branchId"],
                 content=content,
                 run_config_template=run_config_template,
                 client_request_id=client_request_id,
@@ -129,7 +126,6 @@ class TurnService:
                 "turnId": prepared.turn_id,
                 "runId": prepared.run_id,
                 "threadId": prepared.thread_id,
-                "branchId": prepared.branch_id,
             },
             events_after_ack=prepared.initial_events if prepared.newly_created else (),
             run_after_ack=prepared.run_id if prepared.newly_created else None,
@@ -232,12 +228,11 @@ class TurnService:
         }
 
     def list(self, params: dict[str, Any]) -> dict[str, Any]:
-        required = {"threadId", "branchId"}
+        required = {"threadId"}
         allowed = required | {"cursor", "limit"}
         if not required <= set(params) or not set(params) <= allowed:
             raise InvalidParamsError("turn.list fields do not match the required schema")
         thread_id = record_id_from(params["threadId"], name="threadId")
-        branch_id = record_id_from(params["branchId"], name="branchId")
         cursor: str | None = None
         if "cursor" in params:
             raw_cursor = params["cursor"]
@@ -251,11 +246,10 @@ class TurnService:
             raise InvalidParamsError(
                 f"turn.list limit must be between 1 and {TURN_HISTORY_MAX_LIMIT}"
             )
-        self._assert_request_safe((thread_id, branch_id, cursor))
+        self._assert_request_safe((thread_id, cursor))
         try:
             return self._store.list_turn_page(
                 thread_id=thread_id,
-                branch_id=branch_id,
                 cursor=cursor,
                 limit=limit,
             ).to_wire()

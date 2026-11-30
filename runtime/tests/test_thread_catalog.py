@@ -172,13 +172,12 @@ def test_thread_catalog_page_and_watermark_share_one_sqlite_snapshot(
                     writer.execute(
                         """
                         INSERT INTO threads(
-                            id, title, default_branch_id, created_at, updated_at
-                        ) VALUES (?, ?, ?, ?, ?)
+                            id, title, created_at, updated_at
+                        ) VALUES (?, ?, ?, ?)
                         """,
                         (
                             "thread_interleaved",
                             "Interleaved",
-                            "branch_interleaved",
                             "2026-08-14T12:00:00.000Z",
                             "2026-08-14T12:00:00.000Z",
                         ),
@@ -234,7 +233,7 @@ def test_thread_catalog_query_uses_scope_order_index(
         plan = store._connection.execute(
             f"""
             EXPLAIN QUERY PLAN
-            SELECT id, title, default_branch_id, workspace_json, created_at, updated_at,
+            SELECT id, title, workspace_json, created_at, updated_at,
                    archived_at
             FROM threads
             WHERE archived_at {archived_filter}
@@ -249,7 +248,7 @@ def test_thread_catalog_query_uses_scope_order_index(
         keyset_plan = store._connection.execute(
             f"""
             EXPLAIN QUERY PLAN
-            SELECT id, title, default_branch_id, workspace_json, created_at, updated_at,
+            SELECT id, title, workspace_json, created_at, updated_at,
                    archived_at
             FROM threads
             WHERE archived_at {archived_filter}

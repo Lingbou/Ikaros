@@ -41,7 +41,6 @@ export function runtimeThreadSummaryFromEvent(
   if (
     typeof value.id !== "string" ||
     (value.title !== null && typeof value.title !== "string") ||
-    typeof value.defaultBranchId !== "string" ||
     (workspace !== null &&
       (!isRecord(workspace) ||
         typeof workspace.id !== "string" ||
@@ -64,16 +63,9 @@ export function projectRuntimeThread(summary: RuntimeThreadSummary): Thread {
     id: summary.id,
     projectId,
     title: summary.title ?? "",
-    activeBranchId: summary.defaultBranchId,
+    createdAt: summary.createdAt,
     updatedAt: summary.updatedAt,
-    branches: [
-      {
-        id: summary.defaultBranchId,
-        threadId: summary.id,
-        turns: [],
-        createdAt: summary.createdAt
-      }
-    ]
+    turns: []
   };
 }
 
@@ -87,13 +79,12 @@ function materializedItemEventType(status: string): "item.started" | "item.compl
     : "item.completed";
 }
 
-function agentNoticeEvent(notice: RuntimeAgentNotice, branchId: string): RuntimeJournalEvent {
+function agentNoticeEvent(notice: RuntimeAgentNotice): RuntimeJournalEvent {
   return {
     seq: notice.seq,
     schemaVersion: RUNTIME_JOURNAL_EVENT_SCHEMA_VERSION,
     type: "agent.notice",
     threadId: notice.threadId,
-    branchId,
     turnId: notice.turnId,
     runId: null,
     itemId: null,
@@ -123,7 +114,6 @@ export function projectRuntimeThreadHistory(
           schemaVersion: RUNTIME_JOURNAL_EVENT_SCHEMA_VERSION,
           type: materializedItemEventType(item.status),
           threadId: turn.threadId,
-          branchId: turn.branchId,
           turnId: turn.id,
           runId: run.id,
           itemId: item.id,
@@ -141,7 +131,6 @@ export function projectRuntimeThreadHistory(
             ? "run.settled"
             : "run.state_changed",
         threadId: turn.threadId,
-        branchId: turn.branchId,
         turnId: turn.id,
         runId: run.id,
         itemId: null,
@@ -156,7 +145,7 @@ export function projectRuntimeThreadHistory(
       });
     }
     for (const notice of turn.notices ?? []) {
-      [projected] = applyRuntimeEvent([projected], agentNoticeEvent(notice, turn.branchId));
+      [projected] = applyRuntimeEvent([projected], agentNoticeEvent(notice));
     }
   }
   const updatedAt = turns.reduce(
@@ -221,25 +210,16 @@ function runtimeStatus(status: unknown): TurnStatus | undefined {
 
 function updateTurn(
   thread: Thread,
-  branchId: string,
   turnId: string,
   update: (turn: Turn | undefined) => Turn
 ): Thread {
+  const existing = thread.turns.find((turn) => turn.id === turnId);
+  const next = update(existing);
   return {
     ...thread,
-    branches: thread.branches.map((branch) => {
-      if (branch.id !== branchId) {
-        return branch;
-      }
-      const existing = branch.turns.find((turn) => turn.id === turnId);
-      const next = update(existing);
-      return {
-        ...branch,
-        turns: existing
-          ? branch.turns.map((turn) => (turn.id === turnId ? next : turn))
-          : [...branch.turns, next]
-      };
-    })
+    turns: existing
+      ? thread.turns.map((turn) => (turn.id === turnId ? next : turn))
+      : [...thread.turns, next]
   };
 }
 
@@ -248,10 +228,10 @@ function upsertAgentEvent(
   event: RuntimeJournalEvent,
   projected: AgentEvent
 ): Thread {
-  if (!event.branchId || !event.turnId) {
+  if (!event.turnId) {
     return thread;
   }
-  return updateTurn(thread, event.branchId, event.turnId, (turn) => {
+  return updateTurn(thread, event.turnId, (turn) => {
     const events = turn?.events ?? [];
     const existing = events.some((candidate) => candidate.id === projected.id);
     let nextEvents: AgentEvent[];
@@ -271,7 +251,6 @@ function upsertAgentEvent(
     }
     return {
       id: event.turnId as string,
-      branchId: event.branchId as string,
       runId: event.runId ?? turn?.runId,
       status: turn?.status ?? "running",
       reasonCode: turn?.reasonCode ?? null,
@@ -647,7 +626,7 @@ function projectThreadSnapshot(
   const projected = projectRuntimeThread(summary);
   const exists = threads.some((thread) => thread.id === projected.id);
   return exists
-    ? threads.map((thread) => (thread.id === projected.id ? { ...projected, branches: thread.branches } : thread))
+    ? threads.map((thread) => (thread.id === projected.id ? { ...projected, turns: thread.turns } : thread))
     : [projected, ...threads];
 }
 
@@ -728,7 +707,7 @@ export function applyRuntimeEvent(threads: Thread[], event: RuntimeJournalEvent)
   if (THREAD_SNAPSHOT_EVENTS.has(event.type)) {
     return projectThreadSnapshot(threads, event) ?? threads;
   }
-  if (!event.threadId || !event.branchId || !event.turnId) {
+  if (!event.threadId || !event.turnId) {
     return threads;
   }
   const thread = threads.find((candidate) => candidate.id === event.threadId);
@@ -890,9 +869,8 @@ export function applyRuntimeEvent(threads: Thread[], event: RuntimeJournalEvent)
       });
     }
   } else if (event.type === "item.delta" && event.itemId && typeof event.payload.delta === "string") {
-    next = updateTurn(thread, event.branchId, event.turnId, (turn) => ({
+    next = updateTurn(thread, event.turnId, (turn) => ({
       id: event.turnId as string,
-      branchId: event.branchId as string,
       runId: event.runId ?? turn?.runId,
       status: turn?.status ?? "running",
       reasonCode: turn?.reasonCode ?? null,
@@ -905,9 +883,8 @@ export function applyRuntimeEvent(threads: Thread[], event: RuntimeJournalEvent)
   } else if (event.type === "run.state_changed" || event.type === "run.settled") {
     const status = runtimeStatus(event.payload.status);
     if (status) {
-      next = updateTurn(thread, event.branchId, event.turnId, (turn) => ({
+      next = updateTurn(thread, event.turnId, (turn) => ({
         id: event.turnId as string,
-        branchId: event.branchId as string,
         runId: event.runId ?? turn?.runId,
         status,
         reasonCode:
@@ -929,9 +906,8 @@ export function applyRuntimeEvent(threads: Thread[], event: RuntimeJournalEvent)
       const truncated = process.truncated;
       const supervise = process.supervise;
       const restartCount = process.restartCount;
-      next = updateTurn(thread, event.branchId, event.turnId, (turn) => ({
+      next = updateTurn(thread, event.turnId, (turn) => ({
         id: event.turnId as string,
-        branchId: event.branchId as string,
         runId: event.runId ?? turn?.runId,
         status: turn?.status ?? "running",
         reasonCode: turn?.reasonCode ?? null,
@@ -965,13 +941,13 @@ export function applyRuntimeEvent(threads: Thread[], event: RuntimeJournalEvent)
     }
   }
 
-  const priorTurn = thread.branches.find((branch) => branch.id === event.branchId)?.turns.find((turn) => turn.id === event.turnId);
+  const priorTurn = thread.turns.find((turn) => turn.id === event.turnId);
   const sameRun = priorTurn?.runId === event.runId;
   const runProgress = progressFromEvent(sameRun ? priorTurn?.runProgress : undefined, event);
   const modelSelection = modelSelectionFromEvent(sameRun ? priorTurn?.modelSelection : undefined, event);
   if (runProgress || modelSelection) {
-    next = updateTurn(next, event.branchId, event.turnId, (turn) => ({
-      ...turn, id: event.turnId as string, branchId: event.branchId as string,
+    next = updateTurn(next, event.turnId, (turn) => ({
+      ...turn, id: event.turnId as string,
       runId: event.runId ?? turn?.runId, status: turn?.status ?? "queued",
       events: turn?.events ?? [],
       ...(runProgress ? { runProgress } : {}),

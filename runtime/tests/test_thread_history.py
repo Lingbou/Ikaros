@@ -70,7 +70,6 @@ def test_turn_list_hydrates_every_run_and_materialized_item(
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="run the tool",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -136,7 +135,6 @@ def test_turn_list_hydrates_every_run_and_materialized_item(
         before = store.latest_sequence()
         page = store.list_turn_page(
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             cursor=None,
             limit=50,
         )
@@ -187,14 +185,12 @@ def test_run_failure_reason_survives_history_restart_and_rebuild(
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="inspect this project",
             provider_id="scripted",
             model_id="scripted-v1",
         )
         queued = store.list_turn_page(
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             cursor=None,
             limit=50,
         ).to_wire()["turns"][0]["runs"][0]
@@ -213,7 +209,6 @@ def test_run_failure_reason_survives_history_restart_and_rebuild(
                 reopened.rebuild_projections()
             run = reopened.list_turn_page(
                 thread_id=thread.id,
-                branch_id=thread.default_branch_id,
                 cursor=None,
                 limit=50,
             ).to_wire()["turns"][0]["runs"][0]
@@ -233,7 +228,6 @@ def test_turn_history_pages_latest_first_but_each_page_is_chronological(
             prepare_turn(
                 store,
                 thread_id=thread.id,
-                branch_id=thread.default_branch_id,
                 content=f"turn {ordinal}",
                 provider_id="scripted",
                 model_id="scripted-v1",
@@ -241,7 +235,6 @@ def test_turn_history_pages_latest_first_but_each_page_is_chronological(
 
         first = store.list_turn_page(
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             cursor=None,
             limit=2,
         )
@@ -253,20 +246,17 @@ def test_turn_history_pages_latest_first_but_each_page_is_chronological(
         prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="arrived after the first page",
             provider_id="scripted",
             model_id="scripted-v1",
         )
         second = store.list_turn_page(
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             cursor=first.next_cursor,
             limit=2,
         )
         third = store.list_turn_page(
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             cursor=second.next_cursor,
             limit=2,
         )
@@ -289,7 +279,6 @@ def test_turn_history_empty_page_and_cursor_scope_validation(tmp_path: Path) -> 
         thread, _ = store.create_thread("Empty")
         empty = store.list_turn_page(
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             cursor=None,
             limit=50,
         )
@@ -300,7 +289,6 @@ def test_turn_history_empty_page_and_cursor_scope_validation(tmp_path: Path) -> 
         cursor = encode_turn_history_cursor(
             TurnHistoryCursor(
                 thread_id=thread.id,
-                branch_id=thread.default_branch_id,
                 ordinal=1,
             )
         )
@@ -308,7 +296,6 @@ def test_turn_history_empty_page_and_cursor_scope_validation(tmp_path: Path) -> 
             decode_turn_history_cursor(
                 cursor,
                 thread_id=thread.id,
-                branch_id=thread.default_branch_id,
             ).ordinal
             == 1
         )
@@ -316,33 +303,28 @@ def test_turn_history_empty_page_and_cursor_scope_validation(tmp_path: Path) -> 
             decode_turn_history_cursor(
                 cursor,
                 thread_id="thread_other",
-                branch_id=thread.default_branch_id,
             )
         with pytest.raises(ValueError, match="turn.list cursor is invalid"):
             decode_turn_history_cursor(
                 _encoded_cursor(
                     {
-                        "v": 2,
+                        "v": 1,
                         "threadId": thread.id,
-                        "branchId": thread.default_branch_id,
                         "ordinal": 1,
                     }
                 ),
                 thread_id=thread.id,
-                branch_id=thread.default_branch_id,
             )
         with pytest.raises(ValueError, match="turn.list cursor is invalid") as raised:
             decode_turn_history_cursor(
                 cursor + "=",
                 thread_id=thread.id,
-                branch_id=thread.default_branch_id,
             )
         assert cursor not in str(raised.value)
 
-        with pytest.raises(LookupError, match="thread or branch was not found"):
+        with pytest.raises(LookupError, match="thread was not found"):
             store.list_turn_page(
-                thread_id=thread.id,
-                branch_id="branch_missing",
+                thread_id="thread_missing",
                 cursor=None,
                 limit=50,
             )
@@ -362,7 +344,6 @@ def test_turn_page_and_watermark_share_one_sqlite_snapshot(
         original = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="original",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -380,10 +361,10 @@ def test_turn_page_and_watermark_share_one_sqlite_snapshot(
                     writer.execute(
                         """
                         INSERT INTO turns(
-                            id, thread_id, branch_id, ordinal, status, created_at, updated_at
-                        ) VALUES ('turn_interleaved', ?, ?, 2, 'queued', ?, ?)
+                            id, thread_id, ordinal, status, created_at, updated_at
+                        ) VALUES ('turn_interleaved', ?, 2, 'queued', ?, ?)
                         """,
-                        (thread.id, thread.default_branch_id, timestamp, timestamp),
+                        (thread.id, timestamp, timestamp),
                     )
                     writer.execute(
                         """
@@ -412,15 +393,14 @@ def test_turn_page_and_watermark_share_one_sqlite_snapshot(
                     writer.execute(
                         """
                         INSERT INTO events(
-                            schema_version, event_type, thread_id, branch_id, turn_id,
+                            schema_version, event_type, thread_id, turn_id,
                             run_id, item_id, created_at, payload_json
-                        ) VALUES (?, 'item.completed', ?, ?, 'turn_interleaved',
+                        ) VALUES (?, 'item.completed', ?, 'turn_interleaved',
                                   'run_interleaved', 'item_interleaved', ?, '{}')
                         """,
                         (
                             JOURNAL_EVENT_SCHEMA_VERSION,
                             thread.id,
-                            thread.default_branch_id,
                             timestamp,
                         ),
                     )
@@ -432,7 +412,6 @@ def test_turn_page_and_watermark_share_one_sqlite_snapshot(
         )
         page = store.list_turn_page(
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             cursor=None,
             limit=50,
         )
@@ -445,7 +424,6 @@ def test_turn_page_and_watermark_share_one_sqlite_snapshot(
         )
         refreshed = store.list_turn_page(
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             cursor=None,
             limit=50,
         )
@@ -466,7 +444,6 @@ def test_turn_history_queries_use_projection_indexes(tmp_path: Path) -> None:
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="indexed",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -474,13 +451,13 @@ def test_turn_history_queries_use_projection_indexes(tmp_path: Path) -> None:
         turn_plan = store._connection.execute(
             """
             EXPLAIN QUERY PLAN
-            SELECT id, thread_id, branch_id, ordinal, status, created_at, updated_at
+            SELECT id, thread_id, ordinal, status, created_at, updated_at
             FROM turns
-            WHERE thread_id = ? AND branch_id = ? AND ordinal < ?
+            WHERE thread_id = ? AND ordinal < ?
             ORDER BY ordinal DESC
             LIMIT 51
             """,
-            (thread.id, thread.default_branch_id, 100),
+            (thread.id, 100),
         ).fetchall()
         run_plan = store._connection.execute(
             """

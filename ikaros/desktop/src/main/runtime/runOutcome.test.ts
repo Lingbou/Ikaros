@@ -14,7 +14,6 @@ function page(status: RuntimeRunHistory["status"], reasonCode: string | null): R
     turns: [{
       id: "turn-1",
       threadId: "thread-1",
-      branchId: "branch-1",
       ordinal: 1,
       status,
       createdAt: timestamp,
@@ -77,7 +76,6 @@ describe("Run outcome wire contract", () => {
       schemaVersion: RUNTIME_JOURNAL_EVENT_SCHEMA_VERSION,
       type: "run.settled",
       threadId: "thread-1",
-      branchId: "branch-1",
       turnId: "turn-1",
       runId: "run-1",
       itemId: null,

@@ -6,7 +6,7 @@
       "kind": "response",
       "method": "initialize",
       "requestParams": {
-        "protocolVersion": 19,
+        "protocolVersion": 20,
         "client": {
           "name": "golden-client",
           "version": "1.0.0"
@@ -16,7 +16,7 @@
         "jsonrpc": "2.0",
         "id": 1,
         "result": {
-          "protocolVersion": 19,
+          "protocolVersion": 20,
           "server": {
             "name": "ikaros-runtime",
             "version": "0.1.0"
@@ -39,7 +39,6 @@
             {
               "id": "thread_00000000000000000000000000000001",
               "title": "Golden trace",
-              "defaultBranchId": "branch_00000000000000000000000000000002",
               "workspace": null,
               "createdAt": "2026-08-15T12:00:00.000Z",
               "updatedAt": "2026-08-15T12:00:00.005Z",
@@ -58,7 +57,6 @@
       "method": "turn.list",
       "requestParams": {
         "threadId": "thread_00000000000000000000000000000001",
-        "branchId": "branch_00000000000000000000000000000002",
         "limit": 25
       },
       "envelope": {
@@ -67,17 +65,16 @@
         "result": {
           "turns": [
             {
-              "id": "turn_00000000000000000000000000000004",
+              "id": "turn_00000000000000000000000000000003",
               "threadId": "thread_00000000000000000000000000000001",
-              "branchId": "branch_00000000000000000000000000000002",
               "ordinal": 1,
               "status": "completed",
               "createdAt": "2026-08-15T12:00:00.005Z",
               "updatedAt": "2026-08-15T12:00:00.031Z",
               "runs": [
                 {
-                  "id": "run_00000000000000000000000000000005",
-                  "turnId": "turn_00000000000000000000000000000004",
+                  "id": "run_00000000000000000000000000000004",
+                  "turnId": "turn_00000000000000000000000000000003",
                   "providerId": "scripted",
                   "modelId": "scripted-v1",
                   "executionPolicy": "full_access",
@@ -90,9 +87,9 @@
                   "reasonCode": null,
                   "items": [
                     {
-                      "id": "item_00000000000000000000000000000006",
-                      "turnId": "turn_00000000000000000000000000000004",
-                      "runId": "run_00000000000000000000000000000005",
+                      "id": "item_00000000000000000000000000000005",
+                      "turnId": "turn_00000000000000000000000000000003",
+                      "runId": "run_00000000000000000000000000000004",
                       "ordinal": 1,
                       "kind": "message",
                       "role": "user",
@@ -100,24 +97,24 @@
                       "content": "/process.run golden",
                       "data": {
                         "agentMailboxMessageIds": [
-                          "mailbox_00000000000000000000000000000003"
+                          "mailbox_00000000000000000000000000000002"
                         ]
                       },
                       "createdAt": "2026-08-15T12:00:00.005Z",
                       "updatedAt": "2026-08-15T12:00:00.005Z"
                     },
                     {
-                      "id": "item_0000000000000000000000000000000a",
-                      "turnId": "turn_00000000000000000000000000000004",
-                      "runId": "run_00000000000000000000000000000005",
+                      "id": "item_00000000000000000000000000000009",
+                      "turnId": "turn_00000000000000000000000000000003",
+                      "runId": "run_00000000000000000000000000000004",
                       "ordinal": 2,
                       "kind": "tool_call",
                       "role": "assistant",
                       "status": "completed",
                       "content": "",
                       "data": {
-                        "stepId": "step_00000000000000000000000000000009",
-                        "callId": "call_00000000000000000000000000000008",
+                        "stepId": "step_00000000000000000000000000000008",
+                        "callId": "call_00000000000000000000000000000007",
                         "toolName": "process_start",
                         "arguments": {
                           "command": "golden"
@@ -128,26 +125,26 @@
                       "updatedAt": "2026-08-15T12:00:00.020Z"
                     },
                     {
-                      "id": "item_0000000000000000000000000000000b",
-                      "turnId": "turn_00000000000000000000000000000004",
-                      "runId": "run_00000000000000000000000000000005",
+                      "id": "item_0000000000000000000000000000000a",
+                      "turnId": "turn_00000000000000000000000000000003",
+                      "runId": "run_00000000000000000000000000000004",
                       "ordinal": 3,
                       "kind": "tool_result",
                       "role": "tool",
                       "status": "completed",
-                      "content": "{\"toolCallId\":\"call_00000000000000000000000000000008\",\"toolName\":\"process_start\",\"ok\":true,\"output\":\"\",\"cancelled\":false,\"processId\":\"process_4654236ba49c5132961c7743b8b58c46\",\"background\":false,\"state\":\"running\",\"exitCode\":null,\"cwd\":\"C:/golden-workspace\",\"pid\":4242,\"startedAt\":\"2026-08-15T12:00:00.011Z\",\"finishedAt\":null,\"cursor\":0,\"nextCursor\":0,\"hasMore\":false,\"truncated\":false,\"errorCode\":null,\"supervise\":null,\"restartCount\":0,\"lastRestartAt\":null}",
+                      "content": "{\"toolCallId\":\"call_00000000000000000000000000000007\",\"toolName\":\"process_start\",\"ok\":true,\"output\":\"\",\"cancelled\":false,\"processId\":\"process_022566fb2be55053ac8716649d851bef\",\"background\":false,\"state\":\"running\",\"exitCode\":null,\"cwd\":\"C:/golden-workspace\",\"pid\":4242,\"startedAt\":\"2026-08-15T12:00:00.011Z\",\"finishedAt\":null,\"cursor\":0,\"nextCursor\":0,\"hasMore\":false,\"truncated\":false,\"errorCode\":null,\"supervise\":null,\"restartCount\":0,\"lastRestartAt\":null}",
                       "data": {
-                        "stepId": "step_00000000000000000000000000000009",
-                        "callId": "call_00000000000000000000000000000008",
-                        "toolCallItemId": "item_0000000000000000000000000000000a",
+                        "stepId": "step_00000000000000000000000000000008",
+                        "callId": "call_00000000000000000000000000000007",
+                        "toolCallItemId": "item_00000000000000000000000000000009",
                         "toolName": "process_start",
                         "result": {
-                          "toolCallId": "call_00000000000000000000000000000008",
+                          "toolCallId": "call_00000000000000000000000000000007",
                           "toolName": "process_start",
                           "ok": true,
                           "output": "",
                           "cancelled": false,
-                          "processId": "process_4654236ba49c5132961c7743b8b58c46",
+                          "processId": "process_022566fb2be55053ac8716649d851bef",
                           "background": false,
                           "state": "running",
                           "exitCode": null,
@@ -169,20 +166,20 @@
                       "updatedAt": "2026-08-15T12:00:00.020Z"
                     },
                     {
-                      "id": "item_0000000000000000000000000000000e",
-                      "turnId": "turn_00000000000000000000000000000004",
-                      "runId": "run_00000000000000000000000000000005",
+                      "id": "item_0000000000000000000000000000000d",
+                      "turnId": "turn_00000000000000000000000000000003",
+                      "runId": "run_00000000000000000000000000000004",
                       "ordinal": 4,
                       "kind": "tool_call",
                       "role": "assistant",
                       "status": "completed",
                       "content": "",
                       "data": {
-                        "stepId": "step_0000000000000000000000000000000d",
-                        "callId": "call_0000000000000000000000000000000c",
+                        "stepId": "step_0000000000000000000000000000000c",
+                        "callId": "call_0000000000000000000000000000000b",
                         "toolName": "process_wait",
                         "arguments": {
-                          "processId": "process_4654236ba49c5132961c7743b8b58c46",
+                          "processId": "process_022566fb2be55053ac8716649d851bef",
                           "timeoutMs": 1000
                         },
                         "outcome": "completed"
@@ -191,26 +188,26 @@
                       "updatedAt": "2026-08-15T12:00:00.024Z"
                     },
                     {
-                      "id": "item_0000000000000000000000000000000f",
-                      "turnId": "turn_00000000000000000000000000000004",
-                      "runId": "run_00000000000000000000000000000005",
+                      "id": "item_0000000000000000000000000000000e",
+                      "turnId": "turn_00000000000000000000000000000003",
+                      "runId": "run_00000000000000000000000000000004",
                       "ordinal": 5,
                       "kind": "tool_result",
                       "role": "tool",
                       "status": "completed",
-                      "content": "{\"toolCallId\":\"call_0000000000000000000000000000000c\",\"toolName\":\"process_wait\",\"ok\":true,\"output\":\"golden-output\\n\",\"cancelled\":false,\"processId\":\"process_4654236ba49c5132961c7743b8b58c46\",\"background\":false,\"state\":\"exited\",\"exitCode\":0,\"cwd\":\"C:/golden-workspace\",\"pid\":4242,\"startedAt\":\"2026-08-15T12:00:00.011Z\",\"finishedAt\":\"2026-08-15T12:00:00.017Z\",\"cursor\":0,\"nextCursor\":14,\"hasMore\":false,\"truncated\":false,\"errorCode\":null,\"supervise\":null,\"restartCount\":0,\"lastRestartAt\":null}",
+                      "content": "{\"toolCallId\":\"call_0000000000000000000000000000000b\",\"toolName\":\"process_wait\",\"ok\":true,\"output\":\"golden-output\\n\",\"cancelled\":false,\"processId\":\"process_022566fb2be55053ac8716649d851bef\",\"background\":false,\"state\":\"exited\",\"exitCode\":0,\"cwd\":\"C:/golden-workspace\",\"pid\":4242,\"startedAt\":\"2026-08-15T12:00:00.011Z\",\"finishedAt\":\"2026-08-15T12:00:00.017Z\",\"cursor\":0,\"nextCursor\":14,\"hasMore\":false,\"truncated\":false,\"errorCode\":null,\"supervise\":null,\"restartCount\":0,\"lastRestartAt\":null}",
                       "data": {
-                        "stepId": "step_0000000000000000000000000000000d",
-                        "callId": "call_0000000000000000000000000000000c",
-                        "toolCallItemId": "item_0000000000000000000000000000000e",
+                        "stepId": "step_0000000000000000000000000000000c",
+                        "callId": "call_0000000000000000000000000000000b",
+                        "toolCallItemId": "item_0000000000000000000000000000000d",
                         "toolName": "process_wait",
                         "result": {
-                          "toolCallId": "call_0000000000000000000000000000000c",
+                          "toolCallId": "call_0000000000000000000000000000000b",
                           "toolName": "process_wait",
                           "ok": true,
                           "output": "golden-output\n",
                           "cancelled": false,
-                          "processId": "process_4654236ba49c5132961c7743b8b58c46",
+                          "processId": "process_022566fb2be55053ac8716649d851bef",
                           "background": false,
                           "state": "exited",
                           "exitCode": 0,
@@ -232,9 +229,9 @@
                       "updatedAt": "2026-08-15T12:00:00.024Z"
                     },
                     {
-                      "id": "item_00000000000000000000000000000010",
-                      "turnId": "turn_00000000000000000000000000000004",
-                      "runId": "run_00000000000000000000000000000005",
+                      "id": "item_0000000000000000000000000000000f",
+                      "turnId": "turn_00000000000000000000000000000003",
+                      "runId": "run_00000000000000000000000000000004",
                       "ordinal": 6,
                       "kind": "message",
                       "role": "assistant",
@@ -245,9 +242,9 @@
                       "updatedAt": "2026-08-15T12:00:00.029Z"
                     },
                     {
-                      "id": "item_00000000000000000000000000000011",
-                      "turnId": "turn_00000000000000000000000000000004",
-                      "runId": "run_00000000000000000000000000000005",
+                      "id": "item_00000000000000000000000000000010",
+                      "turnId": "turn_00000000000000000000000000000003",
+                      "runId": "run_00000000000000000000000000000004",
                       "ordinal": 7,
                       "kind": "message",
                       "role": "user",
@@ -329,14 +326,14 @@
         "clientRequestId": "golden-memory-create",
         "source": {
           "type": "session_item",
-          "itemId": "item_00000000000000000000000000000006"
+          "itemId": "item_00000000000000000000000000000005"
         }
       },
       "envelope": {
         "jsonrpc": "2.0",
         "id": 4,
         "result": {
-          "memoryId": "memory_00000000000000000000000000000007",
+          "memoryId": "memory_00000000000000000000000000000006",
           "resultingRevision": 1,
           "created": true
         }
@@ -360,7 +357,7 @@
         "result": {
           "memories": [
             {
-              "id": "memory_00000000000000000000000000000007",
+              "id": "memory_00000000000000000000000000000006",
               "kind": "preference",
               "scope": {
                 "type": "global",
@@ -384,14 +381,14 @@
       "kind": "response",
       "method": "memory.get",
       "requestParams": {
-        "memoryId": "memory_00000000000000000000000000000007"
+        "memoryId": "memory_00000000000000000000000000000006"
       },
       "envelope": {
         "jsonrpc": "2.0",
         "id": 6,
         "result": {
           "memory": {
-            "id": "memory_00000000000000000000000000000007",
+            "id": "memory_00000000000000000000000000000006",
             "kind": "preference",
             "scope": {
               "type": "global",
@@ -403,8 +400,8 @@
             "provenance": {
               "sourceKind": "session_item",
               "threadId": "thread_00000000000000000000000000000001",
-              "turnId": "turn_00000000000000000000000000000004",
-              "itemId": "item_00000000000000000000000000000006",
+              "turnId": "turn_00000000000000000000000000000003",
+              "itemId": "item_00000000000000000000000000000005",
               "status": "available"
             },
             "createdAt": "2026-08-15T12:00:00.006Z",
@@ -419,7 +416,7 @@
       "kind": "response",
       "method": "memory.correct",
       "requestParams": {
-        "memoryId": "memory_00000000000000000000000000000007",
+        "memoryId": "memory_00000000000000000000000000000006",
         "expectedRevision": 1,
         "content": "The user prefers precise, concise technical explanations.",
         "clientRequestId": "golden-memory-correct"
@@ -428,7 +425,7 @@
         "jsonrpc": "2.0",
         "id": 7,
         "result": {
-          "memoryId": "memory_00000000000000000000000000000007",
+          "memoryId": "memory_00000000000000000000000000000006",
           "resultingRevision": 2,
           "created": true
         }
@@ -439,14 +436,14 @@
       "kind": "response",
       "method": "memory.get",
       "requestParams": {
-        "memoryId": "memory_00000000000000000000000000000007"
+        "memoryId": "memory_00000000000000000000000000000006"
       },
       "envelope": {
         "jsonrpc": "2.0",
         "id": 8,
         "result": {
           "memory": {
-            "id": "memory_00000000000000000000000000000007",
+            "id": "memory_00000000000000000000000000000006",
             "kind": "preference",
             "scope": {
               "type": "global",
@@ -474,7 +471,7 @@
       "kind": "response",
       "method": "memory.forget",
       "requestParams": {
-        "memoryId": "memory_00000000000000000000000000000007",
+        "memoryId": "memory_00000000000000000000000000000006",
         "expectedRevision": 2,
         "clientRequestId": "golden-memory-forget"
       },
@@ -482,7 +479,7 @@
         "jsonrpc": "2.0",
         "id": 9,
         "result": {
-          "memoryId": "memory_00000000000000000000000000000007",
+          "memoryId": "memory_00000000000000000000000000000006",
           "resultingRevision": 3,
           "created": true
         }
@@ -506,7 +503,7 @@
         "result": {
           "memories": [
             {
-              "id": "memory_00000000000000000000000000000007",
+              "id": "memory_00000000000000000000000000000006",
               "kind": "preference",
               "scope": {
                 "type": "global",
@@ -530,14 +527,14 @@
       "kind": "response",
       "method": "memory.get",
       "requestParams": {
-        "memoryId": "memory_00000000000000000000000000000007"
+        "memoryId": "memory_00000000000000000000000000000006"
       },
       "envelope": {
         "jsonrpc": "2.0",
         "id": 11,
         "result": {
           "memory": {
-            "id": "memory_00000000000000000000000000000007",
+            "id": "memory_00000000000000000000000000000006",
             "kind": "preference",
             "scope": {
               "type": "global",
@@ -566,7 +563,7 @@
       "method": "file.change.get",
       "requestParams": {
         "threadId": "thread_00000000000000000000000000000001",
-        "toolCallItemId": "item_00000000000000000000000000000016"
+        "toolCallItemId": "item_00000000000000000000000000000015"
       },
       "envelope": {
         "jsonrpc": "2.0",
@@ -598,7 +595,7 @@
           "recordedAt": "2026-08-15T12:00:00.040Z",
           "status": "recorded",
           "threadId": "thread_00000000000000000000000000000001",
-          "toolCallItemId": "item_00000000000000000000000000000016"
+          "toolCallItemId": "item_00000000000000000000000000000015"
         }
       }
     },
@@ -637,10 +634,9 @@
         "method": "event",
         "params": {
           "seq": 1,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "thread.created",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
           "turnId": null,
           "runId": null,
           "itemId": null,
@@ -649,17 +645,10 @@
             "thread": {
               "id": "thread_00000000000000000000000000000001",
               "title": "Golden trace draft",
-              "defaultBranchId": "branch_00000000000000000000000000000002",
               "workspace": null,
               "createdAt": "2026-08-15T12:00:00.000Z",
               "updatedAt": "2026-08-15T12:00:00.000Z",
               "archivedAt": null
-            },
-            "branch": {
-              "id": "branch_00000000000000000000000000000002",
-              "threadId": "thread_00000000000000000000000000000001",
-              "createdAt": "2026-08-15T12:00:00.000Z",
-              "isDefault": true
             },
             "origin": "user",
             "agentTreeBudget": {
@@ -680,10 +669,9 @@
         "method": "event",
         "params": {
           "seq": 2,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "thread.renamed",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
           "turnId": null,
           "runId": null,
           "itemId": null,
@@ -692,7 +680,6 @@
             "thread": {
               "id": "thread_00000000000000000000000000000001",
               "title": "Golden trace",
-              "defaultBranchId": "branch_00000000000000000000000000000002",
               "workspace": null,
               "createdAt": "2026-08-15T12:00:00.000Z",
               "updatedAt": "2026-08-15T12:00:00.001Z",
@@ -711,10 +698,9 @@
         "method": "event",
         "params": {
           "seq": 3,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "thread.archived",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
           "turnId": null,
           "runId": null,
           "itemId": null,
@@ -723,7 +709,6 @@
             "thread": {
               "id": "thread_00000000000000000000000000000001",
               "title": "Golden trace",
-              "defaultBranchId": "branch_00000000000000000000000000000002",
               "workspace": null,
               "createdAt": "2026-08-15T12:00:00.000Z",
               "updatedAt": "2026-08-15T12:00:00.002Z",
@@ -741,10 +726,9 @@
         "method": "event",
         "params": {
           "seq": 4,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "thread.unarchived",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
           "turnId": null,
           "runId": null,
           "itemId": null,
@@ -753,7 +737,6 @@
             "thread": {
               "id": "thread_00000000000000000000000000000001",
               "title": "Golden trace",
-              "defaultBranchId": "branch_00000000000000000000000000000002",
               "workspace": null,
               "createdAt": "2026-08-15T12:00:00.000Z",
               "updatedAt": "2026-08-15T12:00:00.003Z",
@@ -771,16 +754,15 @@
         "method": "event",
         "params": {
           "seq": 5,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "agent.message_queued",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
           "turnId": null,
           "runId": null,
           "itemId": null,
           "timestamp": "2026-08-15T12:00:00.004Z",
           "payload": {
-            "messageId": "mailbox_00000000000000000000000000000003",
+            "messageId": "mailbox_00000000000000000000000000000002",
             "sourceThreadId": "thread_00000000000000000000000000000001",
             "sourceTaskName": "root",
             "content": "Golden mailbox guidance",
@@ -797,27 +779,25 @@
         "method": "event",
         "params": {
           "seq": 6,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "item.completed",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000004",
-          "runId": "run_00000000000000000000000000000005",
-          "itemId": "item_00000000000000000000000000000006",
+          "turnId": "turn_00000000000000000000000000000003",
+          "runId": "run_00000000000000000000000000000004",
+          "itemId": "item_00000000000000000000000000000005",
           "timestamp": "2026-08-15T12:00:00.005Z",
           "payload": {
             "turn": {
-              "id": "turn_00000000000000000000000000000004",
+              "id": "turn_00000000000000000000000000000003",
               "threadId": "thread_00000000000000000000000000000001",
-              "branchId": "branch_00000000000000000000000000000002",
               "ordinal": 1,
               "status": "queued",
               "createdAt": "2026-08-15T12:00:00.005Z",
               "updatedAt": "2026-08-15T12:00:00.005Z"
             },
             "run": {
-              "id": "run_00000000000000000000000000000005",
-              "turnId": "turn_00000000000000000000000000000004",
+              "id": "run_00000000000000000000000000000004",
+              "turnId": "turn_00000000000000000000000000000003",
               "providerId": "scripted",
               "modelId": "scripted-v1",
               "executionPolicy": "full_access",
@@ -828,9 +808,9 @@
               "clientRequestId": "golden-mailbox-followup"
             },
             "item": {
-              "id": "item_00000000000000000000000000000006",
-              "turnId": "turn_00000000000000000000000000000004",
-              "runId": "run_00000000000000000000000000000005",
+              "id": "item_00000000000000000000000000000005",
+              "turnId": "turn_00000000000000000000000000000003",
+              "runId": "run_00000000000000000000000000000004",
               "ordinal": 1,
               "kind": "message",
               "role": "user",
@@ -838,18 +818,17 @@
               "content": "/process.run golden",
               "data": {
                 "agentMailboxMessageIds": [
-                  "mailbox_00000000000000000000000000000003"
+                  "mailbox_00000000000000000000000000000002"
                 ]
               },
               "createdAt": "2026-08-15T12:00:00.005Z",
               "updatedAt": "2026-08-15T12:00:00.005Z"
             },
             "runConfig": {
-              "userItemId": "item_00000000000000000000000000000006",
+              "userItemId": "item_00000000000000000000000000000005",
               "threadId": "thread_00000000000000000000000000000001",
-              "branchId": "branch_00000000000000000000000000000002",
-              "turnId": "turn_00000000000000000000000000000004",
-              "runId": "run_00000000000000000000000000000005",
+              "turnId": "turn_00000000000000000000000000000003",
+              "runId": "run_00000000000000000000000000000004",
               "workspace": null,
               "providerId": "scripted",
               "modelId": "scripted-v1",
@@ -1006,9 +985,9 @@
               "contextWindow": 32768
             },
             "clientRequestId": "golden-mailbox-followup",
-            "turnId": "turn_00000000000000000000000000000004",
-            "runId": "run_00000000000000000000000000000005",
-            "itemId": "item_00000000000000000000000000000006"
+            "turnId": "turn_00000000000000000000000000000003",
+            "runId": "run_00000000000000000000000000000004",
+            "itemId": "item_00000000000000000000000000000005"
           }
         }
       }
@@ -1021,18 +1000,17 @@
         "method": "event",
         "params": {
           "seq": 7,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "run.state_changed",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000004",
-          "runId": "run_00000000000000000000000000000005",
+          "turnId": "turn_00000000000000000000000000000003",
+          "runId": "run_00000000000000000000000000000004",
           "itemId": null,
           "timestamp": "2026-08-15T12:00:00.005Z",
           "payload": {
             "status": "queued",
-            "turnId": "turn_00000000000000000000000000000004",
-            "runId": "run_00000000000000000000000000000005"
+            "turnId": "turn_00000000000000000000000000000003",
+            "runId": "run_00000000000000000000000000000004"
           }
         }
       }
@@ -1045,21 +1023,20 @@
         "method": "event",
         "params": {
           "seq": 8,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "agent.message_consumed",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000004",
-          "runId": "run_00000000000000000000000000000005",
+          "turnId": "turn_00000000000000000000000000000003",
+          "runId": "run_00000000000000000000000000000004",
           "itemId": null,
           "timestamp": "2026-08-15T12:00:00.005Z",
           "payload": {
             "messageIds": [
-              "mailbox_00000000000000000000000000000003"
+              "mailbox_00000000000000000000000000000002"
             ],
             "followupClientRequestId": "golden-mailbox-followup",
-            "turnId": "turn_00000000000000000000000000000004",
-            "runId": "run_00000000000000000000000000000005"
+            "turnId": "turn_00000000000000000000000000000003",
+            "runId": "run_00000000000000000000000000000004"
           }
         }
       }
@@ -1072,18 +1049,17 @@
         "method": "event",
         "params": {
           "seq": 9,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "run.state_changed",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000004",
-          "runId": "run_00000000000000000000000000000005",
+          "turnId": "turn_00000000000000000000000000000003",
+          "runId": "run_00000000000000000000000000000004",
           "itemId": null,
           "timestamp": "2026-08-15T12:00:00.007Z",
           "payload": {
             "status": "running",
-            "turnId": "turn_00000000000000000000000000000004",
-            "runId": "run_00000000000000000000000000000005"
+            "turnId": "turn_00000000000000000000000000000003",
+            "runId": "run_00000000000000000000000000000004"
           }
         }
       }
@@ -1096,12 +1072,11 @@
         "method": "event",
         "params": {
           "seq": 10,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "model.input_prepared",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000004",
-          "runId": "run_00000000000000000000000000000005",
+          "turnId": "turn_00000000000000000000000000000003",
+          "runId": "run_00000000000000000000000000000004",
           "itemId": null,
           "timestamp": "2026-08-15T12:00:00.008Z",
           "payload": {
@@ -1111,17 +1086,17 @@
               "revision": 1,
               "historyGroups": [
                 {
-                  "turnId": "turn_00000000000000000000000000000004",
+                  "turnId": "turn_00000000000000000000000000000003",
                   "itemIds": [
-                    "item_00000000000000000000000000000006"
+                    "item_00000000000000000000000000000005"
                   ]
                 }
               ],
               "historyItems": [
                 {
-                  "itemId": "item_00000000000000000000000000000006",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_00000000000000000000000000000005",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "message",
                   "role": "user",
                   "tokens": 83
@@ -1129,7 +1104,7 @@
               ],
               "memory": [
                 {
-                  "memoryId": "memory_00000000000000000000000000000007",
+                  "memoryId": "memory_00000000000000000000000000000006",
                   "revision": 1,
                   "scope": "global",
                   "characters": 69
@@ -1163,9 +1138,9 @@
               "contextRevision": 1,
               "historyItems": [
                 {
-                  "itemId": "item_00000000000000000000000000000006",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_00000000000000000000000000000005",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "message",
                   "role": "user",
                   "tokens": 83
@@ -1173,7 +1148,7 @@
               ],
               "memory": [
                 {
-                  "memoryId": "memory_00000000000000000000000000000007",
+                  "memoryId": "memory_00000000000000000000000000000006",
                   "revision": 1,
                   "scope": "global",
                   "characters": 69
@@ -1201,8 +1176,8 @@
               "memoryContextCharacters": 186,
               "compactionSummary": ""
             },
-            "turnId": "turn_00000000000000000000000000000004",
-            "runId": "run_00000000000000000000000000000005"
+            "turnId": "turn_00000000000000000000000000000003",
+            "runId": "run_00000000000000000000000000000004"
           }
         }
       }
@@ -1215,27 +1190,26 @@
         "method": "event",
         "params": {
           "seq": 11,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "item.started",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000004",
-          "runId": "run_00000000000000000000000000000005",
-          "itemId": "item_0000000000000000000000000000000a",
+          "turnId": "turn_00000000000000000000000000000003",
+          "runId": "run_00000000000000000000000000000004",
+          "itemId": "item_00000000000000000000000000000009",
           "timestamp": "2026-08-15T12:00:00.009Z",
           "payload": {
             "item": {
-              "id": "item_0000000000000000000000000000000a",
-              "turnId": "turn_00000000000000000000000000000004",
-              "runId": "run_00000000000000000000000000000005",
+              "id": "item_00000000000000000000000000000009",
+              "turnId": "turn_00000000000000000000000000000003",
+              "runId": "run_00000000000000000000000000000004",
               "ordinal": 2,
               "kind": "tool_call",
               "role": "assistant",
               "status": "running",
               "content": "",
               "data": {
-                "stepId": "step_00000000000000000000000000000009",
-                "callId": "call_00000000000000000000000000000008",
+                "stepId": "step_00000000000000000000000000000008",
+                "callId": "call_00000000000000000000000000000007",
                 "toolName": "process_start",
                 "arguments": {
                   "command": "golden"
@@ -1244,9 +1218,9 @@
               "createdAt": "2026-08-15T12:00:00.009Z",
               "updatedAt": "2026-08-15T12:00:00.009Z"
             },
-            "turnId": "turn_00000000000000000000000000000004",
-            "runId": "run_00000000000000000000000000000005",
-            "itemId": "item_0000000000000000000000000000000a"
+            "turnId": "turn_00000000000000000000000000000003",
+            "runId": "run_00000000000000000000000000000004",
+            "itemId": "item_00000000000000000000000000000009"
           }
         }
       }
@@ -1259,12 +1233,11 @@
         "method": "event",
         "params": {
           "seq": 12,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "model.response_finished",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000004",
-          "runId": "run_00000000000000000000000000000005",
+          "turnId": "turn_00000000000000000000000000000003",
+          "runId": "run_00000000000000000000000000000004",
           "itemId": null,
           "timestamp": "2026-08-15T12:00:00.010Z",
           "payload": {
@@ -1284,8 +1257,8 @@
             },
             "activityDate": "2026-08-15",
             "finishedAt": "2026-08-15T12:00:00.010Z",
-            "turnId": "turn_00000000000000000000000000000004",
-            "runId": "run_00000000000000000000000000000005"
+            "turnId": "turn_00000000000000000000000000000003",
+            "runId": "run_00000000000000000000000000000004"
           }
         }
       }
@@ -1298,21 +1271,20 @@
         "method": "event",
         "params": {
           "seq": 13,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "process.recorded",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000004",
-          "runId": "run_00000000000000000000000000000005",
-          "itemId": "item_0000000000000000000000000000000a",
+          "turnId": "turn_00000000000000000000000000000003",
+          "runId": "run_00000000000000000000000000000004",
+          "itemId": "item_00000000000000000000000000000009",
           "timestamp": "2026-08-15T12:00:00.012Z",
           "payload": {
             "process": {
-              "processId": "process_4654236ba49c5132961c7743b8b58c46",
+              "processId": "process_022566fb2be55053ac8716649d851bef",
               "threadId": "thread_00000000000000000000000000000001",
-              "runId": "run_00000000000000000000000000000005",
+              "runId": "run_00000000000000000000000000000004",
               "stepOrdinal": 1,
-              "itemId": "item_0000000000000000000000000000000a",
+              "itemId": "item_00000000000000000000000000000009",
               "command": "golden",
               "cwd": "C:/golden-workspace",
               "background": false,
@@ -1334,9 +1306,9 @@
               "truncated": false,
               "errorCode": "start_pending"
             },
-            "turnId": "turn_00000000000000000000000000000004",
-            "runId": "run_00000000000000000000000000000005",
-            "itemId": "item_0000000000000000000000000000000a"
+            "turnId": "turn_00000000000000000000000000000003",
+            "runId": "run_00000000000000000000000000000004",
+            "itemId": "item_00000000000000000000000000000009"
           }
         }
       }
@@ -1349,21 +1321,20 @@
         "method": "event",
         "params": {
           "seq": 14,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "process.recorded",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000004",
-          "runId": "run_00000000000000000000000000000005",
-          "itemId": "item_0000000000000000000000000000000a",
+          "turnId": "turn_00000000000000000000000000000003",
+          "runId": "run_00000000000000000000000000000004",
+          "itemId": "item_00000000000000000000000000000009",
           "timestamp": "2026-08-15T12:00:00.015Z",
           "payload": {
             "process": {
-              "processId": "process_4654236ba49c5132961c7743b8b58c46",
+              "processId": "process_022566fb2be55053ac8716649d851bef",
               "threadId": "thread_00000000000000000000000000000001",
-              "runId": "run_00000000000000000000000000000005",
+              "runId": "run_00000000000000000000000000000004",
               "stepOrdinal": 1,
-              "itemId": "item_0000000000000000000000000000000a",
+              "itemId": "item_00000000000000000000000000000009",
               "command": "golden",
               "cwd": "C:/golden-workspace",
               "background": false,
@@ -1385,9 +1356,9 @@
               "truncated": false,
               "errorCode": null
             },
-            "turnId": "turn_00000000000000000000000000000004",
-            "runId": "run_00000000000000000000000000000005",
-            "itemId": "item_0000000000000000000000000000000a"
+            "turnId": "turn_00000000000000000000000000000003",
+            "runId": "run_00000000000000000000000000000004",
+            "itemId": "item_00000000000000000000000000000009"
           }
         }
       }
@@ -1400,21 +1371,20 @@
         "method": "event",
         "params": {
           "seq": 15,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "process.recorded",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000004",
-          "runId": "run_00000000000000000000000000000005",
-          "itemId": "item_0000000000000000000000000000000a",
+          "turnId": "turn_00000000000000000000000000000003",
+          "runId": "run_00000000000000000000000000000004",
+          "itemId": "item_00000000000000000000000000000009",
           "timestamp": "2026-08-15T12:00:00.018Z",
           "payload": {
             "process": {
-              "processId": "process_4654236ba49c5132961c7743b8b58c46",
+              "processId": "process_022566fb2be55053ac8716649d851bef",
               "threadId": "thread_00000000000000000000000000000001",
-              "runId": "run_00000000000000000000000000000005",
+              "runId": "run_00000000000000000000000000000004",
               "stepOrdinal": 1,
-              "itemId": "item_0000000000000000000000000000000a",
+              "itemId": "item_00000000000000000000000000000009",
               "command": "golden",
               "cwd": "C:/golden-workspace",
               "background": false,
@@ -1436,9 +1406,9 @@
               "truncated": false,
               "errorCode": null
             },
-            "turnId": "turn_00000000000000000000000000000004",
-            "runId": "run_00000000000000000000000000000005",
-            "itemId": "item_0000000000000000000000000000000a"
+            "turnId": "turn_00000000000000000000000000000003",
+            "runId": "run_00000000000000000000000000000004",
+            "itemId": "item_00000000000000000000000000000009"
           }
         }
       }
@@ -1451,27 +1421,26 @@
         "method": "event",
         "params": {
           "seq": 16,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "item.completed",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000004",
-          "runId": "run_00000000000000000000000000000005",
-          "itemId": "item_0000000000000000000000000000000a",
+          "turnId": "turn_00000000000000000000000000000003",
+          "runId": "run_00000000000000000000000000000004",
+          "itemId": "item_00000000000000000000000000000009",
           "timestamp": "2026-08-15T12:00:00.020Z",
           "payload": {
             "item": {
-              "id": "item_0000000000000000000000000000000a",
-              "turnId": "turn_00000000000000000000000000000004",
-              "runId": "run_00000000000000000000000000000005",
+              "id": "item_00000000000000000000000000000009",
+              "turnId": "turn_00000000000000000000000000000003",
+              "runId": "run_00000000000000000000000000000004",
               "ordinal": 2,
               "kind": "tool_call",
               "role": "assistant",
               "status": "completed",
               "content": "",
               "data": {
-                "stepId": "step_00000000000000000000000000000009",
-                "callId": "call_00000000000000000000000000000008",
+                "stepId": "step_00000000000000000000000000000008",
+                "callId": "call_00000000000000000000000000000007",
                 "toolName": "process_start",
                 "arguments": {
                   "command": "golden"
@@ -1481,9 +1450,9 @@
               "createdAt": "2026-08-15T12:00:00.009Z",
               "updatedAt": "2026-08-15T12:00:00.020Z"
             },
-            "turnId": "turn_00000000000000000000000000000004",
-            "runId": "run_00000000000000000000000000000005",
-            "itemId": "item_0000000000000000000000000000000a"
+            "turnId": "turn_00000000000000000000000000000003",
+            "runId": "run_00000000000000000000000000000004",
+            "itemId": "item_00000000000000000000000000000009"
           }
         }
       }
@@ -1496,36 +1465,35 @@
         "method": "event",
         "params": {
           "seq": 17,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "item.completed",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000004",
-          "runId": "run_00000000000000000000000000000005",
-          "itemId": "item_0000000000000000000000000000000b",
+          "turnId": "turn_00000000000000000000000000000003",
+          "runId": "run_00000000000000000000000000000004",
+          "itemId": "item_0000000000000000000000000000000a",
           "timestamp": "2026-08-15T12:00:00.020Z",
           "payload": {
             "item": {
-              "id": "item_0000000000000000000000000000000b",
-              "turnId": "turn_00000000000000000000000000000004",
-              "runId": "run_00000000000000000000000000000005",
+              "id": "item_0000000000000000000000000000000a",
+              "turnId": "turn_00000000000000000000000000000003",
+              "runId": "run_00000000000000000000000000000004",
               "ordinal": 3,
               "kind": "tool_result",
               "role": "tool",
               "status": "completed",
-              "content": "{\"toolCallId\":\"call_00000000000000000000000000000008\",\"toolName\":\"process_start\",\"ok\":true,\"output\":\"\",\"cancelled\":false,\"processId\":\"process_4654236ba49c5132961c7743b8b58c46\",\"background\":false,\"state\":\"running\",\"exitCode\":null,\"cwd\":\"C:/golden-workspace\",\"pid\":4242,\"startedAt\":\"2026-08-15T12:00:00.011Z\",\"finishedAt\":null,\"cursor\":0,\"nextCursor\":0,\"hasMore\":false,\"truncated\":false,\"errorCode\":null,\"supervise\":null,\"restartCount\":0,\"lastRestartAt\":null}",
+              "content": "{\"toolCallId\":\"call_00000000000000000000000000000007\",\"toolName\":\"process_start\",\"ok\":true,\"output\":\"\",\"cancelled\":false,\"processId\":\"process_022566fb2be55053ac8716649d851bef\",\"background\":false,\"state\":\"running\",\"exitCode\":null,\"cwd\":\"C:/golden-workspace\",\"pid\":4242,\"startedAt\":\"2026-08-15T12:00:00.011Z\",\"finishedAt\":null,\"cursor\":0,\"nextCursor\":0,\"hasMore\":false,\"truncated\":false,\"errorCode\":null,\"supervise\":null,\"restartCount\":0,\"lastRestartAt\":null}",
               "data": {
-                "stepId": "step_00000000000000000000000000000009",
-                "callId": "call_00000000000000000000000000000008",
-                "toolCallItemId": "item_0000000000000000000000000000000a",
+                "stepId": "step_00000000000000000000000000000008",
+                "callId": "call_00000000000000000000000000000007",
+                "toolCallItemId": "item_00000000000000000000000000000009",
                 "toolName": "process_start",
                 "result": {
-                  "toolCallId": "call_00000000000000000000000000000008",
+                  "toolCallId": "call_00000000000000000000000000000007",
                   "toolName": "process_start",
                   "ok": true,
                   "output": "",
                   "cancelled": false,
-                  "processId": "process_4654236ba49c5132961c7743b8b58c46",
+                  "processId": "process_022566fb2be55053ac8716649d851bef",
                   "background": false,
                   "state": "running",
                   "exitCode": null,
@@ -1546,9 +1514,9 @@
               "createdAt": "2026-08-15T12:00:00.020Z",
               "updatedAt": "2026-08-15T12:00:00.020Z"
             },
-            "turnId": "turn_00000000000000000000000000000004",
-            "runId": "run_00000000000000000000000000000005",
-            "itemId": "item_0000000000000000000000000000000b"
+            "turnId": "turn_00000000000000000000000000000003",
+            "runId": "run_00000000000000000000000000000004",
+            "itemId": "item_0000000000000000000000000000000a"
           }
         }
       }
@@ -1561,12 +1529,11 @@
         "method": "event",
         "params": {
           "seq": 18,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "model.input_prepared",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000004",
-          "runId": "run_00000000000000000000000000000005",
+          "turnId": "turn_00000000000000000000000000000003",
+          "runId": "run_00000000000000000000000000000004",
           "itemId": null,
           "timestamp": "2026-08-15T12:00:00.021Z",
           "payload": {
@@ -1578,25 +1545,25 @@
               "contextRevision": 1,
               "historyItems": [
                 {
-                  "itemId": "item_00000000000000000000000000000006",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_00000000000000000000000000000005",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "message",
                   "role": "user",
                   "tokens": 83
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000000a",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_00000000000000000000000000000009",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "tool_call",
                   "role": "assistant",
                   "tokens": 172
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000000b",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_0000000000000000000000000000000a",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "tool_result",
                   "role": "tool",
                   "tokens": 521
@@ -1604,7 +1571,7 @@
               ],
               "memory": [
                 {
-                  "memoryId": "memory_00000000000000000000000000000007",
+                  "memoryId": "memory_00000000000000000000000000000006",
                   "revision": 1,
                   "scope": "global",
                   "characters": 69
@@ -1632,8 +1599,8 @@
               "memoryContextCharacters": 186,
               "compactionSummary": ""
             },
-            "turnId": "turn_00000000000000000000000000000004",
-            "runId": "run_00000000000000000000000000000005"
+            "turnId": "turn_00000000000000000000000000000003",
+            "runId": "run_00000000000000000000000000000004"
           }
         }
       }
@@ -1646,39 +1613,38 @@
         "method": "event",
         "params": {
           "seq": 19,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "item.started",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000004",
-          "runId": "run_00000000000000000000000000000005",
-          "itemId": "item_0000000000000000000000000000000e",
+          "turnId": "turn_00000000000000000000000000000003",
+          "runId": "run_00000000000000000000000000000004",
+          "itemId": "item_0000000000000000000000000000000d",
           "timestamp": "2026-08-15T12:00:00.022Z",
           "payload": {
             "item": {
-              "id": "item_0000000000000000000000000000000e",
-              "turnId": "turn_00000000000000000000000000000004",
-              "runId": "run_00000000000000000000000000000005",
+              "id": "item_0000000000000000000000000000000d",
+              "turnId": "turn_00000000000000000000000000000003",
+              "runId": "run_00000000000000000000000000000004",
               "ordinal": 4,
               "kind": "tool_call",
               "role": "assistant",
               "status": "running",
               "content": "",
               "data": {
-                "stepId": "step_0000000000000000000000000000000d",
-                "callId": "call_0000000000000000000000000000000c",
+                "stepId": "step_0000000000000000000000000000000c",
+                "callId": "call_0000000000000000000000000000000b",
                 "toolName": "process_wait",
                 "arguments": {
-                  "processId": "process_4654236ba49c5132961c7743b8b58c46",
+                  "processId": "process_022566fb2be55053ac8716649d851bef",
                   "timeoutMs": 1000
                 }
               },
               "createdAt": "2026-08-15T12:00:00.022Z",
               "updatedAt": "2026-08-15T12:00:00.022Z"
             },
-            "turnId": "turn_00000000000000000000000000000004",
-            "runId": "run_00000000000000000000000000000005",
-            "itemId": "item_0000000000000000000000000000000e"
+            "turnId": "turn_00000000000000000000000000000003",
+            "runId": "run_00000000000000000000000000000004",
+            "itemId": "item_0000000000000000000000000000000d"
           }
         }
       }
@@ -1691,12 +1657,11 @@
         "method": "event",
         "params": {
           "seq": 20,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "model.response_finished",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000004",
-          "runId": "run_00000000000000000000000000000005",
+          "turnId": "turn_00000000000000000000000000000003",
+          "runId": "run_00000000000000000000000000000004",
           "itemId": null,
           "timestamp": "2026-08-15T12:00:00.023Z",
           "payload": {
@@ -1716,8 +1681,8 @@
             },
             "activityDate": "2026-08-15",
             "finishedAt": "2026-08-15T12:00:00.023Z",
-            "turnId": "turn_00000000000000000000000000000004",
-            "runId": "run_00000000000000000000000000000005"
+            "turnId": "turn_00000000000000000000000000000003",
+            "runId": "run_00000000000000000000000000000004"
           }
         }
       }
@@ -1730,30 +1695,29 @@
         "method": "event",
         "params": {
           "seq": 21,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "item.completed",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000004",
-          "runId": "run_00000000000000000000000000000005",
-          "itemId": "item_0000000000000000000000000000000e",
+          "turnId": "turn_00000000000000000000000000000003",
+          "runId": "run_00000000000000000000000000000004",
+          "itemId": "item_0000000000000000000000000000000d",
           "timestamp": "2026-08-15T12:00:00.024Z",
           "payload": {
             "item": {
-              "id": "item_0000000000000000000000000000000e",
-              "turnId": "turn_00000000000000000000000000000004",
-              "runId": "run_00000000000000000000000000000005",
+              "id": "item_0000000000000000000000000000000d",
+              "turnId": "turn_00000000000000000000000000000003",
+              "runId": "run_00000000000000000000000000000004",
               "ordinal": 4,
               "kind": "tool_call",
               "role": "assistant",
               "status": "completed",
               "content": "",
               "data": {
-                "stepId": "step_0000000000000000000000000000000d",
-                "callId": "call_0000000000000000000000000000000c",
+                "stepId": "step_0000000000000000000000000000000c",
+                "callId": "call_0000000000000000000000000000000b",
                 "toolName": "process_wait",
                 "arguments": {
-                  "processId": "process_4654236ba49c5132961c7743b8b58c46",
+                  "processId": "process_022566fb2be55053ac8716649d851bef",
                   "timeoutMs": 1000
                 },
                 "outcome": "completed"
@@ -1761,9 +1725,9 @@
               "createdAt": "2026-08-15T12:00:00.022Z",
               "updatedAt": "2026-08-15T12:00:00.024Z"
             },
-            "turnId": "turn_00000000000000000000000000000004",
-            "runId": "run_00000000000000000000000000000005",
-            "itemId": "item_0000000000000000000000000000000e"
+            "turnId": "turn_00000000000000000000000000000003",
+            "runId": "run_00000000000000000000000000000004",
+            "itemId": "item_0000000000000000000000000000000d"
           }
         }
       }
@@ -1776,36 +1740,35 @@
         "method": "event",
         "params": {
           "seq": 22,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "item.completed",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000004",
-          "runId": "run_00000000000000000000000000000005",
-          "itemId": "item_0000000000000000000000000000000f",
+          "turnId": "turn_00000000000000000000000000000003",
+          "runId": "run_00000000000000000000000000000004",
+          "itemId": "item_0000000000000000000000000000000e",
           "timestamp": "2026-08-15T12:00:00.024Z",
           "payload": {
             "item": {
-              "id": "item_0000000000000000000000000000000f",
-              "turnId": "turn_00000000000000000000000000000004",
-              "runId": "run_00000000000000000000000000000005",
+              "id": "item_0000000000000000000000000000000e",
+              "turnId": "turn_00000000000000000000000000000003",
+              "runId": "run_00000000000000000000000000000004",
               "ordinal": 5,
               "kind": "tool_result",
               "role": "tool",
               "status": "completed",
-              "content": "{\"toolCallId\":\"call_0000000000000000000000000000000c\",\"toolName\":\"process_wait\",\"ok\":true,\"output\":\"golden-output\\n\",\"cancelled\":false,\"processId\":\"process_4654236ba49c5132961c7743b8b58c46\",\"background\":false,\"state\":\"exited\",\"exitCode\":0,\"cwd\":\"C:/golden-workspace\",\"pid\":4242,\"startedAt\":\"2026-08-15T12:00:00.011Z\",\"finishedAt\":\"2026-08-15T12:00:00.017Z\",\"cursor\":0,\"nextCursor\":14,\"hasMore\":false,\"truncated\":false,\"errorCode\":null,\"supervise\":null,\"restartCount\":0,\"lastRestartAt\":null}",
+              "content": "{\"toolCallId\":\"call_0000000000000000000000000000000b\",\"toolName\":\"process_wait\",\"ok\":true,\"output\":\"golden-output\\n\",\"cancelled\":false,\"processId\":\"process_022566fb2be55053ac8716649d851bef\",\"background\":false,\"state\":\"exited\",\"exitCode\":0,\"cwd\":\"C:/golden-workspace\",\"pid\":4242,\"startedAt\":\"2026-08-15T12:00:00.011Z\",\"finishedAt\":\"2026-08-15T12:00:00.017Z\",\"cursor\":0,\"nextCursor\":14,\"hasMore\":false,\"truncated\":false,\"errorCode\":null,\"supervise\":null,\"restartCount\":0,\"lastRestartAt\":null}",
               "data": {
-                "stepId": "step_0000000000000000000000000000000d",
-                "callId": "call_0000000000000000000000000000000c",
-                "toolCallItemId": "item_0000000000000000000000000000000e",
+                "stepId": "step_0000000000000000000000000000000c",
+                "callId": "call_0000000000000000000000000000000b",
+                "toolCallItemId": "item_0000000000000000000000000000000d",
                 "toolName": "process_wait",
                 "result": {
-                  "toolCallId": "call_0000000000000000000000000000000c",
+                  "toolCallId": "call_0000000000000000000000000000000b",
                   "toolName": "process_wait",
                   "ok": true,
                   "output": "golden-output\n",
                   "cancelled": false,
-                  "processId": "process_4654236ba49c5132961c7743b8b58c46",
+                  "processId": "process_022566fb2be55053ac8716649d851bef",
                   "background": false,
                   "state": "exited",
                   "exitCode": 0,
@@ -1826,9 +1789,9 @@
               "createdAt": "2026-08-15T12:00:00.024Z",
               "updatedAt": "2026-08-15T12:00:00.024Z"
             },
-            "turnId": "turn_00000000000000000000000000000004",
-            "runId": "run_00000000000000000000000000000005",
-            "itemId": "item_0000000000000000000000000000000f"
+            "turnId": "turn_00000000000000000000000000000003",
+            "runId": "run_00000000000000000000000000000004",
+            "itemId": "item_0000000000000000000000000000000e"
           }
         }
       }
@@ -1841,12 +1804,11 @@
         "method": "event",
         "params": {
           "seq": 23,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "model.input_prepared",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000004",
-          "runId": "run_00000000000000000000000000000005",
+          "turnId": "turn_00000000000000000000000000000003",
+          "runId": "run_00000000000000000000000000000004",
           "itemId": null,
           "timestamp": "2026-08-15T12:00:00.025Z",
           "payload": {
@@ -1858,41 +1820,41 @@
               "contextRevision": 1,
               "historyItems": [
                 {
-                  "itemId": "item_00000000000000000000000000000006",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_00000000000000000000000000000005",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "message",
                   "role": "user",
                   "tokens": 83
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000000a",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_00000000000000000000000000000009",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "tool_call",
                   "role": "assistant",
                   "tokens": 172
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000000b",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_0000000000000000000000000000000a",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "tool_result",
                   "role": "tool",
                   "tokens": 521
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000000e",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_0000000000000000000000000000000d",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "tool_call",
                   "role": "assistant",
                   "tokens": 226
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000000f",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_0000000000000000000000000000000e",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "tool_result",
                   "role": "tool",
                   "tokens": 554
@@ -1900,7 +1862,7 @@
               ],
               "memory": [
                 {
-                  "memoryId": "memory_00000000000000000000000000000007",
+                  "memoryId": "memory_00000000000000000000000000000006",
                   "revision": 1,
                   "scope": "global",
                   "characters": 69
@@ -1928,8 +1890,8 @@
               "memoryContextCharacters": 186,
               "compactionSummary": ""
             },
-            "turnId": "turn_00000000000000000000000000000004",
-            "runId": "run_00000000000000000000000000000005"
+            "turnId": "turn_00000000000000000000000000000003",
+            "runId": "run_00000000000000000000000000000004"
           }
         }
       }
@@ -1942,19 +1904,18 @@
         "method": "event",
         "params": {
           "seq": 24,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "item.started",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000004",
-          "runId": "run_00000000000000000000000000000005",
-          "itemId": "item_00000000000000000000000000000010",
+          "turnId": "turn_00000000000000000000000000000003",
+          "runId": "run_00000000000000000000000000000004",
+          "itemId": "item_0000000000000000000000000000000f",
           "timestamp": "2026-08-15T12:00:00.026Z",
           "payload": {
             "item": {
-              "id": "item_00000000000000000000000000000010",
-              "turnId": "turn_00000000000000000000000000000004",
-              "runId": "run_00000000000000000000000000000005",
+              "id": "item_0000000000000000000000000000000f",
+              "turnId": "turn_00000000000000000000000000000003",
+              "runId": "run_00000000000000000000000000000004",
               "ordinal": 6,
               "kind": "message",
               "role": "assistant",
@@ -1964,9 +1925,9 @@
               "createdAt": "2026-08-15T12:00:00.026Z",
               "updatedAt": "2026-08-15T12:00:00.026Z"
             },
-            "turnId": "turn_00000000000000000000000000000004",
-            "runId": "run_00000000000000000000000000000005",
-            "itemId": "item_00000000000000000000000000000010"
+            "turnId": "turn_00000000000000000000000000000003",
+            "runId": "run_00000000000000000000000000000004",
+            "itemId": "item_0000000000000000000000000000000f"
           }
         }
       }
@@ -1979,19 +1940,18 @@
         "method": "event",
         "params": {
           "seq": 25,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "item.delta",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000004",
-          "runId": "run_00000000000000000000000000000005",
-          "itemId": "item_00000000000000000000000000000010",
+          "turnId": "turn_00000000000000000000000000000003",
+          "runId": "run_00000000000000000000000000000004",
+          "itemId": "item_0000000000000000000000000000000f",
           "timestamp": "2026-08-15T12:00:00.027Z",
           "payload": {
             "delta": "Command exit",
-            "turnId": "turn_00000000000000000000000000000004",
-            "runId": "run_00000000000000000000000000000005",
-            "itemId": "item_00000000000000000000000000000010"
+            "turnId": "turn_00000000000000000000000000000003",
+            "runId": "run_00000000000000000000000000000004",
+            "itemId": "item_0000000000000000000000000000000f"
           }
         }
       }
@@ -2004,19 +1964,18 @@
         "method": "event",
         "params": {
           "seq": 26,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "item.delta",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000004",
-          "runId": "run_00000000000000000000000000000005",
-          "itemId": "item_00000000000000000000000000000010",
+          "turnId": "turn_00000000000000000000000000000003",
+          "runId": "run_00000000000000000000000000000004",
+          "itemId": "item_0000000000000000000000000000000f",
           "timestamp": "2026-08-15T12:00:00.028Z",
           "payload": {
             "delta": "ed with code 0.\ngolden-output",
-            "turnId": "turn_00000000000000000000000000000004",
-            "runId": "run_00000000000000000000000000000005",
-            "itemId": "item_00000000000000000000000000000010"
+            "turnId": "turn_00000000000000000000000000000003",
+            "runId": "run_00000000000000000000000000000004",
+            "itemId": "item_0000000000000000000000000000000f"
           }
         }
       }
@@ -2029,19 +1988,18 @@
         "method": "event",
         "params": {
           "seq": 27,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "item.completed",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000004",
-          "runId": "run_00000000000000000000000000000005",
-          "itemId": "item_00000000000000000000000000000010",
+          "turnId": "turn_00000000000000000000000000000003",
+          "runId": "run_00000000000000000000000000000004",
+          "itemId": "item_0000000000000000000000000000000f",
           "timestamp": "2026-08-15T12:00:00.029Z",
           "payload": {
             "item": {
-              "id": "item_00000000000000000000000000000010",
-              "turnId": "turn_00000000000000000000000000000004",
-              "runId": "run_00000000000000000000000000000005",
+              "id": "item_0000000000000000000000000000000f",
+              "turnId": "turn_00000000000000000000000000000003",
+              "runId": "run_00000000000000000000000000000004",
               "ordinal": 6,
               "kind": "message",
               "role": "assistant",
@@ -2051,9 +2009,9 @@
               "createdAt": "2026-08-15T12:00:00.026Z",
               "updatedAt": "2026-08-15T12:00:00.029Z"
             },
-            "turnId": "turn_00000000000000000000000000000004",
-            "runId": "run_00000000000000000000000000000005",
-            "itemId": "item_00000000000000000000000000000010"
+            "turnId": "turn_00000000000000000000000000000003",
+            "runId": "run_00000000000000000000000000000004",
+            "itemId": "item_0000000000000000000000000000000f"
           }
         }
       }
@@ -2066,12 +2024,11 @@
         "method": "event",
         "params": {
           "seq": 28,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "model.response_finished",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000004",
-          "runId": "run_00000000000000000000000000000005",
+          "turnId": "turn_00000000000000000000000000000003",
+          "runId": "run_00000000000000000000000000000004",
           "itemId": null,
           "timestamp": "2026-08-15T12:00:00.030Z",
           "payload": {
@@ -2091,8 +2048,8 @@
             },
             "activityDate": "2026-08-15",
             "finishedAt": "2026-08-15T12:00:00.030Z",
-            "turnId": "turn_00000000000000000000000000000004",
-            "runId": "run_00000000000000000000000000000005"
+            "turnId": "turn_00000000000000000000000000000003",
+            "runId": "run_00000000000000000000000000000004"
           }
         }
       }
@@ -2105,19 +2062,18 @@
         "method": "event",
         "params": {
           "seq": 29,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "run.settled",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000004",
-          "runId": "run_00000000000000000000000000000005",
+          "turnId": "turn_00000000000000000000000000000003",
+          "runId": "run_00000000000000000000000000000004",
           "itemId": null,
           "timestamp": "2026-08-15T12:00:00.031Z",
           "payload": {
             "status": "completed",
             "settledAt": "2026-08-15T12:00:00.031Z",
-            "turnId": "turn_00000000000000000000000000000004",
-            "runId": "run_00000000000000000000000000000005"
+            "turnId": "turn_00000000000000000000000000000003",
+            "runId": "run_00000000000000000000000000000004"
           }
         }
       }
@@ -2130,22 +2086,21 @@
         "method": "event",
         "params": {
           "seq": 30,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "run.steered",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000004",
-          "runId": "run_00000000000000000000000000000005",
-          "itemId": "item_00000000000000000000000000000011",
+          "turnId": "turn_00000000000000000000000000000003",
+          "runId": "run_00000000000000000000000000000004",
+          "itemId": "item_00000000000000000000000000000010",
           "timestamp": "2026-08-15T12:00:00.032Z",
           "payload": {
             "content": "Keep the final explanation concise.",
             "clientRequestId": "golden-steer-1",
             "status": "received",
             "item": {
-              "id": "item_00000000000000000000000000000011",
-              "turnId": "turn_00000000000000000000000000000004",
-              "runId": "run_00000000000000000000000000000005",
+              "id": "item_00000000000000000000000000000010",
+              "turnId": "turn_00000000000000000000000000000003",
+              "runId": "run_00000000000000000000000000000004",
               "ordinal": 7,
               "kind": "message",
               "role": "user",
@@ -2159,9 +2114,9 @@
               "createdAt": "2026-08-15T12:00:00.032Z",
               "updatedAt": "2026-08-15T12:00:00.032Z"
             },
-            "turnId": "turn_00000000000000000000000000000004",
-            "runId": "run_00000000000000000000000000000005",
-            "itemId": "item_00000000000000000000000000000011"
+            "turnId": "turn_00000000000000000000000000000003",
+            "runId": "run_00000000000000000000000000000004",
+            "itemId": "item_00000000000000000000000000000010"
           }
         }
       }
@@ -2174,27 +2129,25 @@
         "method": "event",
         "params": {
           "seq": 31,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "item.completed",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000012",
-          "runId": "run_00000000000000000000000000000013",
-          "itemId": "item_00000000000000000000000000000014",
+          "turnId": "turn_00000000000000000000000000000011",
+          "runId": "run_00000000000000000000000000000012",
+          "itemId": "item_00000000000000000000000000000013",
           "timestamp": "2026-08-15T12:00:00.035Z",
           "payload": {
             "turn": {
-              "id": "turn_00000000000000000000000000000012",
+              "id": "turn_00000000000000000000000000000011",
               "threadId": "thread_00000000000000000000000000000001",
-              "branchId": "branch_00000000000000000000000000000002",
               "ordinal": 2,
               "status": "queued",
               "createdAt": "2026-08-15T12:00:00.035Z",
               "updatedAt": "2026-08-15T12:00:00.035Z"
             },
             "run": {
-              "id": "run_00000000000000000000000000000013",
-              "turnId": "turn_00000000000000000000000000000012",
+              "id": "run_00000000000000000000000000000012",
+              "turnId": "turn_00000000000000000000000000000011",
               "providerId": "scripted",
               "modelId": "scripted-v1",
               "executionPolicy": "full_access",
@@ -2204,9 +2157,9 @@
               "skills": []
             },
             "item": {
-              "id": "item_00000000000000000000000000000014",
-              "turnId": "turn_00000000000000000000000000000012",
-              "runId": "run_00000000000000000000000000000013",
+              "id": "item_00000000000000000000000000000013",
+              "turnId": "turn_00000000000000000000000000000011",
+              "runId": "run_00000000000000000000000000000012",
               "ordinal": 1,
               "kind": "message",
               "role": "user",
@@ -2217,11 +2170,10 @@
               "updatedAt": "2026-08-15T12:00:00.035Z"
             },
             "runConfig": {
-              "userItemId": "item_00000000000000000000000000000014",
+              "userItemId": "item_00000000000000000000000000000013",
               "threadId": "thread_00000000000000000000000000000001",
-              "branchId": "branch_00000000000000000000000000000002",
-              "turnId": "turn_00000000000000000000000000000012",
-              "runId": "run_00000000000000000000000000000013",
+              "turnId": "turn_00000000000000000000000000000011",
+              "runId": "run_00000000000000000000000000000012",
               "workspace": null,
               "providerId": "scripted",
               "modelId": "scripted-v1",
@@ -2276,9 +2228,9 @@
               },
               "contextWindow": 32768
             },
-            "turnId": "turn_00000000000000000000000000000012",
-            "runId": "run_00000000000000000000000000000013",
-            "itemId": "item_00000000000000000000000000000014"
+            "turnId": "turn_00000000000000000000000000000011",
+            "runId": "run_00000000000000000000000000000012",
+            "itemId": "item_00000000000000000000000000000013"
           }
         }
       }
@@ -2291,18 +2243,17 @@
         "method": "event",
         "params": {
           "seq": 32,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "run.state_changed",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000012",
-          "runId": "run_00000000000000000000000000000013",
+          "turnId": "turn_00000000000000000000000000000011",
+          "runId": "run_00000000000000000000000000000012",
           "itemId": null,
           "timestamp": "2026-08-15T12:00:00.035Z",
           "payload": {
             "status": "queued",
-            "turnId": "turn_00000000000000000000000000000012",
-            "runId": "run_00000000000000000000000000000013"
+            "turnId": "turn_00000000000000000000000000000011",
+            "runId": "run_00000000000000000000000000000012"
           }
         }
       }
@@ -2315,18 +2266,17 @@
         "method": "event",
         "params": {
           "seq": 33,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "run.state_changed",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000012",
-          "runId": "run_00000000000000000000000000000013",
+          "turnId": "turn_00000000000000000000000000000011",
+          "runId": "run_00000000000000000000000000000012",
           "itemId": null,
           "timestamp": "2026-08-15T12:00:00.036Z",
           "payload": {
             "status": "running",
-            "turnId": "turn_00000000000000000000000000000012",
-            "runId": "run_00000000000000000000000000000013"
+            "turnId": "turn_00000000000000000000000000000011",
+            "runId": "run_00000000000000000000000000000012"
           }
         }
       }
@@ -2339,12 +2289,11 @@
         "method": "event",
         "params": {
           "seq": 34,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "model.input_prepared",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000012",
-          "runId": "run_00000000000000000000000000000013",
+          "turnId": "turn_00000000000000000000000000000011",
+          "runId": "run_00000000000000000000000000000012",
           "itemId": null,
           "timestamp": "2026-08-15T12:00:00.037Z",
           "payload": {
@@ -2354,76 +2303,76 @@
               "revision": 1,
               "historyGroups": [
                 {
-                  "turnId": "turn_00000000000000000000000000000004",
+                  "turnId": "turn_00000000000000000000000000000003",
                   "itemIds": [
-                    "item_00000000000000000000000000000006",
+                    "item_00000000000000000000000000000005",
+                    "item_00000000000000000000000000000009",
                     "item_0000000000000000000000000000000a",
-                    "item_0000000000000000000000000000000b",
+                    "item_0000000000000000000000000000000d",
                     "item_0000000000000000000000000000000e",
-                    "item_0000000000000000000000000000000f",
-                    "item_00000000000000000000000000000010"
+                    "item_0000000000000000000000000000000f"
                   ]
                 },
                 {
-                  "turnId": "turn_00000000000000000000000000000012",
+                  "turnId": "turn_00000000000000000000000000000011",
                   "itemIds": [
-                    "item_00000000000000000000000000000014"
+                    "item_00000000000000000000000000000013"
                   ]
                 }
               ],
               "historyItems": [
                 {
-                  "itemId": "item_00000000000000000000000000000006",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_00000000000000000000000000000005",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "message",
                   "role": "user",
                   "tokens": 83
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000000a",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_00000000000000000000000000000009",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "tool_call",
                   "role": "assistant",
                   "tokens": 172
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000000b",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_0000000000000000000000000000000a",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "tool_result",
                   "role": "tool",
                   "tokens": 521
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000000e",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_0000000000000000000000000000000d",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "tool_call",
                   "role": "assistant",
                   "tokens": 226
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000000f",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_0000000000000000000000000000000e",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "tool_result",
                   "role": "tool",
                   "tokens": 554
                 },
                 {
-                  "itemId": "item_00000000000000000000000000000010",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_0000000000000000000000000000000f",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "message",
                   "role": "assistant",
                   "tokens": 105
                 },
                 {
-                  "itemId": "item_00000000000000000000000000000014",
-                  "turnId": "turn_00000000000000000000000000000012",
-                  "runId": "run_00000000000000000000000000000013",
+                  "itemId": "item_00000000000000000000000000000013",
+                  "turnId": "turn_00000000000000000000000000000011",
+                  "runId": "run_00000000000000000000000000000012",
                   "kind": "message",
                   "role": "user",
                   "tokens": 79
@@ -2458,57 +2407,57 @@
               "contextRevision": 1,
               "historyItems": [
                 {
-                  "itemId": "item_00000000000000000000000000000006",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_00000000000000000000000000000005",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "message",
                   "role": "user",
                   "tokens": 83
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000000a",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_00000000000000000000000000000009",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "tool_call",
                   "role": "assistant",
                   "tokens": 172
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000000b",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_0000000000000000000000000000000a",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "tool_result",
                   "role": "tool",
                   "tokens": 521
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000000e",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_0000000000000000000000000000000d",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "tool_call",
                   "role": "assistant",
                   "tokens": 226
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000000f",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_0000000000000000000000000000000e",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "tool_result",
                   "role": "tool",
                   "tokens": 554
                 },
                 {
-                  "itemId": "item_00000000000000000000000000000010",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_0000000000000000000000000000000f",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "message",
                   "role": "assistant",
                   "tokens": 105
                 },
                 {
-                  "itemId": "item_00000000000000000000000000000014",
-                  "turnId": "turn_00000000000000000000000000000012",
-                  "runId": "run_00000000000000000000000000000013",
+                  "itemId": "item_00000000000000000000000000000013",
+                  "turnId": "turn_00000000000000000000000000000011",
+                  "runId": "run_00000000000000000000000000000012",
                   "kind": "message",
                   "role": "user",
                   "tokens": 79
@@ -2537,8 +2486,8 @@
               "memoryContextCharacters": 0,
               "compactionSummary": ""
             },
-            "turnId": "turn_00000000000000000000000000000012",
-            "runId": "run_00000000000000000000000000000013"
+            "turnId": "turn_00000000000000000000000000000011",
+            "runId": "run_00000000000000000000000000000012"
           }
         }
       }
@@ -2551,26 +2500,25 @@
         "method": "event",
         "params": {
           "seq": 35,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "item.started",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000012",
-          "runId": "run_00000000000000000000000000000013",
-          "itemId": "item_00000000000000000000000000000016",
+          "turnId": "turn_00000000000000000000000000000011",
+          "runId": "run_00000000000000000000000000000012",
+          "itemId": "item_00000000000000000000000000000015",
           "timestamp": "2026-08-15T12:00:00.038Z",
           "payload": {
             "item": {
-              "id": "item_00000000000000000000000000000016",
-              "turnId": "turn_00000000000000000000000000000012",
-              "runId": "run_00000000000000000000000000000013",
+              "id": "item_00000000000000000000000000000015",
+              "turnId": "turn_00000000000000000000000000000011",
+              "runId": "run_00000000000000000000000000000012",
               "ordinal": 2,
               "kind": "tool_call",
               "role": "assistant",
               "status": "running",
               "content": "",
               "data": {
-                "stepId": "step_00000000000000000000000000000015",
+                "stepId": "step_00000000000000000000000000000014",
                 "callId": "golden-write",
                 "toolName": "write",
                 "arguments": {
@@ -2581,9 +2529,9 @@
               "createdAt": "2026-08-15T12:00:00.038Z",
               "updatedAt": "2026-08-15T12:00:00.038Z"
             },
-            "turnId": "turn_00000000000000000000000000000012",
-            "runId": "run_00000000000000000000000000000013",
-            "itemId": "item_00000000000000000000000000000016"
+            "turnId": "turn_00000000000000000000000000000011",
+            "runId": "run_00000000000000000000000000000012",
+            "itemId": "item_00000000000000000000000000000015"
           }
         }
       }
@@ -2596,12 +2544,11 @@
         "method": "event",
         "params": {
           "seq": 36,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "model.response_finished",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000012",
-          "runId": "run_00000000000000000000000000000013",
+          "turnId": "turn_00000000000000000000000000000011",
+          "runId": "run_00000000000000000000000000000012",
           "itemId": null,
           "timestamp": "2026-08-15T12:00:00.039Z",
           "payload": {
@@ -2615,8 +2562,8 @@
             "usage": null,
             "activityDate": null,
             "finishedAt": "2026-08-15T12:00:00.039Z",
-            "turnId": "turn_00000000000000000000000000000012",
-            "runId": "run_00000000000000000000000000000013"
+            "turnId": "turn_00000000000000000000000000000011",
+            "runId": "run_00000000000000000000000000000012"
           }
         }
       }
@@ -2629,26 +2576,25 @@
         "method": "event",
         "params": {
           "seq": 37,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "item.completed",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000012",
-          "runId": "run_00000000000000000000000000000013",
-          "itemId": "item_00000000000000000000000000000016",
+          "turnId": "turn_00000000000000000000000000000011",
+          "runId": "run_00000000000000000000000000000012",
+          "itemId": "item_00000000000000000000000000000015",
           "timestamp": "2026-08-15T12:00:00.040Z",
           "payload": {
             "item": {
-              "id": "item_00000000000000000000000000000016",
-              "turnId": "turn_00000000000000000000000000000012",
-              "runId": "run_00000000000000000000000000000013",
+              "id": "item_00000000000000000000000000000015",
+              "turnId": "turn_00000000000000000000000000000011",
+              "runId": "run_00000000000000000000000000000012",
               "ordinal": 2,
               "kind": "tool_call",
               "role": "assistant",
               "status": "completed",
               "content": "",
               "data": {
-                "stepId": "step_00000000000000000000000000000015",
+                "stepId": "step_00000000000000000000000000000014",
                 "callId": "golden-write",
                 "toolName": "write",
                 "arguments": {
@@ -2660,9 +2606,9 @@
               "createdAt": "2026-08-15T12:00:00.038Z",
               "updatedAt": "2026-08-15T12:00:00.040Z"
             },
-            "turnId": "turn_00000000000000000000000000000012",
-            "runId": "run_00000000000000000000000000000013",
-            "itemId": "item_00000000000000000000000000000016"
+            "turnId": "turn_00000000000000000000000000000011",
+            "runId": "run_00000000000000000000000000000012",
+            "itemId": "item_00000000000000000000000000000015"
           }
         }
       }
@@ -2675,28 +2621,27 @@
         "method": "event",
         "params": {
           "seq": 38,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "item.completed",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000012",
-          "runId": "run_00000000000000000000000000000013",
-          "itemId": "item_00000000000000000000000000000017",
+          "turnId": "turn_00000000000000000000000000000011",
+          "runId": "run_00000000000000000000000000000012",
+          "itemId": "item_00000000000000000000000000000016",
           "timestamp": "2026-08-15T12:00:00.040Z",
           "payload": {
             "item": {
-              "id": "item_00000000000000000000000000000017",
-              "turnId": "turn_00000000000000000000000000000012",
-              "runId": "run_00000000000000000000000000000013",
+              "id": "item_00000000000000000000000000000016",
+              "turnId": "turn_00000000000000000000000000000011",
+              "runId": "run_00000000000000000000000000000012",
               "ordinal": 3,
               "kind": "tool_result",
               "role": "tool",
               "status": "completed",
               "content": "{\"toolCallId\":\"golden-write\",\"toolName\":\"write\",\"ok\":true,\"output\":\"Created file successfully\",\"cancelled\":false,\"path\":\"C:/golden-workspace/hello.txt\",\"created\":true,\"bytesWritten\":7,\"verified\":true,\"bom\":false,\"newline\":\"lf\",\"truncated\":false}",
               "data": {
-                "stepId": "step_00000000000000000000000000000015",
+                "stepId": "step_00000000000000000000000000000014",
                 "callId": "golden-write",
-                "toolCallItemId": "item_00000000000000000000000000000016",
+                "toolCallItemId": "item_00000000000000000000000000000015",
                 "toolName": "write",
                 "result": {
                   "toolCallId": "golden-write",
@@ -2716,9 +2661,9 @@
               "createdAt": "2026-08-15T12:00:00.040Z",
               "updatedAt": "2026-08-15T12:00:00.040Z"
             },
-            "turnId": "turn_00000000000000000000000000000012",
-            "runId": "run_00000000000000000000000000000013",
-            "itemId": "item_00000000000000000000000000000017"
+            "turnId": "turn_00000000000000000000000000000011",
+            "runId": "run_00000000000000000000000000000012",
+            "itemId": "item_00000000000000000000000000000016"
           }
         }
       }
@@ -2731,17 +2676,16 @@
         "method": "event",
         "params": {
           "seq": 39,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "file.change_recorded",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000012",
-          "runId": "run_00000000000000000000000000000013",
-          "itemId": "item_00000000000000000000000000000016",
+          "turnId": "turn_00000000000000000000000000000011",
+          "runId": "run_00000000000000000000000000000012",
+          "itemId": "item_00000000000000000000000000000015",
           "timestamp": "2026-08-15T12:00:00.040Z",
           "payload": {
             "threadId": "thread_00000000000000000000000000000001",
-            "toolCallItemId": "item_00000000000000000000000000000016",
+            "toolCallItemId": "item_00000000000000000000000000000015",
             "path": "C:/golden-workspace/hello.txt",
             "operation": "write",
             "recordedAt": "2026-08-15T12:00:00.040Z",
@@ -2767,9 +2711,9 @@
             "diff": "--- before\n+++ after\n@@ -0,0 +1 @@\n+你好\n",
             "additions": 1,
             "deletions": 0,
-            "turnId": "turn_00000000000000000000000000000012",
-            "runId": "run_00000000000000000000000000000013",
-            "itemId": "item_00000000000000000000000000000016"
+            "turnId": "turn_00000000000000000000000000000011",
+            "runId": "run_00000000000000000000000000000012",
+            "itemId": "item_00000000000000000000000000000015"
           }
         }
       }
@@ -2782,19 +2726,18 @@
         "method": "event",
         "params": {
           "seq": 40,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "run.settled",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000012",
-          "runId": "run_00000000000000000000000000000013",
+          "turnId": "turn_00000000000000000000000000000011",
+          "runId": "run_00000000000000000000000000000012",
           "itemId": null,
           "timestamp": "2026-08-15T12:00:00.041Z",
           "payload": {
             "status": "completed",
             "settledAt": "2026-08-15T12:00:00.041Z",
-            "turnId": "turn_00000000000000000000000000000012",
-            "runId": "run_00000000000000000000000000000013"
+            "turnId": "turn_00000000000000000000000000000011",
+            "runId": "run_00000000000000000000000000000012"
           }
         }
       }
@@ -2807,27 +2750,25 @@
         "method": "event",
         "params": {
           "seq": 41,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "item.completed",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000018",
-          "runId": "run_00000000000000000000000000000019",
-          "itemId": "item_0000000000000000000000000000001a",
+          "turnId": "turn_00000000000000000000000000000017",
+          "runId": "run_00000000000000000000000000000018",
+          "itemId": "item_00000000000000000000000000000019",
           "timestamp": "2026-08-15T12:00:00.042Z",
           "payload": {
             "turn": {
-              "id": "turn_00000000000000000000000000000018",
+              "id": "turn_00000000000000000000000000000017",
               "threadId": "thread_00000000000000000000000000000001",
-              "branchId": "branch_00000000000000000000000000000002",
               "ordinal": 3,
               "status": "queued",
               "createdAt": "2026-08-15T12:00:00.042Z",
               "updatedAt": "2026-08-15T12:00:00.042Z"
             },
             "run": {
-              "id": "run_00000000000000000000000000000019",
-              "turnId": "turn_00000000000000000000000000000018",
+              "id": "run_00000000000000000000000000000018",
+              "turnId": "turn_00000000000000000000000000000017",
               "providerId": "scripted",
               "modelId": "scripted-v1",
               "executionPolicy": "full_access",
@@ -2837,9 +2778,9 @@
               "skills": []
             },
             "item": {
-              "id": "item_0000000000000000000000000000001a",
-              "turnId": "turn_00000000000000000000000000000018",
-              "runId": "run_00000000000000000000000000000019",
+              "id": "item_00000000000000000000000000000019",
+              "turnId": "turn_00000000000000000000000000000017",
+              "runId": "run_00000000000000000000000000000018",
               "ordinal": 1,
               "kind": "message",
               "role": "user",
@@ -2850,11 +2791,10 @@
               "updatedAt": "2026-08-15T12:00:00.042Z"
             },
             "runConfig": {
-              "userItemId": "item_0000000000000000000000000000001a",
+              "userItemId": "item_00000000000000000000000000000019",
               "threadId": "thread_00000000000000000000000000000001",
-              "branchId": "branch_00000000000000000000000000000002",
-              "turnId": "turn_00000000000000000000000000000018",
-              "runId": "run_00000000000000000000000000000019",
+              "turnId": "turn_00000000000000000000000000000017",
+              "runId": "run_00000000000000000000000000000018",
               "workspace": null,
               "providerId": "scripted",
               "modelId": "scripted-v1",
@@ -2886,9 +2826,9 @@
               },
               "contextWindow": 6000
             },
-            "turnId": "turn_00000000000000000000000000000018",
-            "runId": "run_00000000000000000000000000000019",
-            "itemId": "item_0000000000000000000000000000001a"
+            "turnId": "turn_00000000000000000000000000000017",
+            "runId": "run_00000000000000000000000000000018",
+            "itemId": "item_00000000000000000000000000000019"
           }
         }
       }
@@ -2901,18 +2841,17 @@
         "method": "event",
         "params": {
           "seq": 42,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "run.state_changed",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000018",
-          "runId": "run_00000000000000000000000000000019",
+          "turnId": "turn_00000000000000000000000000000017",
+          "runId": "run_00000000000000000000000000000018",
           "itemId": null,
           "timestamp": "2026-08-15T12:00:00.042Z",
           "payload": {
             "status": "queued",
-            "turnId": "turn_00000000000000000000000000000018",
-            "runId": "run_00000000000000000000000000000019"
+            "turnId": "turn_00000000000000000000000000000017",
+            "runId": "run_00000000000000000000000000000018"
           }
         }
       }
@@ -2925,18 +2864,17 @@
         "method": "event",
         "params": {
           "seq": 43,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "run.state_changed",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000018",
-          "runId": "run_00000000000000000000000000000019",
+          "turnId": "turn_00000000000000000000000000000017",
+          "runId": "run_00000000000000000000000000000018",
           "itemId": null,
           "timestamp": "2026-08-15T12:00:00.043Z",
           "payload": {
             "status": "running",
-            "turnId": "turn_00000000000000000000000000000018",
-            "runId": "run_00000000000000000000000000000019"
+            "turnId": "turn_00000000000000000000000000000017",
+            "runId": "run_00000000000000000000000000000018"
           }
         }
       }
@@ -2949,12 +2887,11 @@
         "method": "event",
         "params": {
           "seq": 44,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "model.input_prepared",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000018",
-          "runId": "run_00000000000000000000000000000019",
+          "turnId": "turn_00000000000000000000000000000017",
+          "runId": "run_00000000000000000000000000000018",
           "itemId": null,
           "timestamp": "2026-08-15T12:00:00.044Z",
           "payload": {
@@ -2964,108 +2901,108 @@
               "revision": 1,
               "historyGroups": [
                 {
-                  "turnId": "turn_00000000000000000000000000000004",
+                  "turnId": "turn_00000000000000000000000000000003",
                   "itemIds": [
-                    "item_00000000000000000000000000000006",
+                    "item_00000000000000000000000000000005",
+                    "item_00000000000000000000000000000009",
                     "item_0000000000000000000000000000000a",
-                    "item_0000000000000000000000000000000b",
+                    "item_0000000000000000000000000000000d",
                     "item_0000000000000000000000000000000e",
-                    "item_0000000000000000000000000000000f",
-                    "item_00000000000000000000000000000010"
+                    "item_0000000000000000000000000000000f"
                   ]
                 },
                 {
-                  "turnId": "turn_00000000000000000000000000000012",
+                  "turnId": "turn_00000000000000000000000000000011",
                   "itemIds": [
-                    "item_00000000000000000000000000000014",
-                    "item_00000000000000000000000000000016",
-                    "item_00000000000000000000000000000017"
+                    "item_00000000000000000000000000000013",
+                    "item_00000000000000000000000000000015",
+                    "item_00000000000000000000000000000016"
                   ]
                 },
                 {
-                  "turnId": "turn_00000000000000000000000000000018",
+                  "turnId": "turn_00000000000000000000000000000017",
                   "itemIds": [
-                    "item_0000000000000000000000000000001a"
+                    "item_00000000000000000000000000000019"
                   ]
                 }
               ],
               "historyItems": [
                 {
-                  "itemId": "item_00000000000000000000000000000006",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_00000000000000000000000000000005",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "message",
                   "role": "user",
                   "tokens": 83
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000000a",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_00000000000000000000000000000009",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "tool_call",
                   "role": "assistant",
                   "tokens": 172
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000000b",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_0000000000000000000000000000000a",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "tool_result",
                   "role": "tool",
                   "tokens": 521
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000000e",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_0000000000000000000000000000000d",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "tool_call",
                   "role": "assistant",
                   "tokens": 226
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000000f",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_0000000000000000000000000000000e",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "tool_result",
                   "role": "tool",
                   "tokens": 554
                 },
                 {
-                  "itemId": "item_00000000000000000000000000000010",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_0000000000000000000000000000000f",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "message",
                   "role": "assistant",
                   "tokens": 105
                 },
                 {
-                  "itemId": "item_00000000000000000000000000000014",
-                  "turnId": "turn_00000000000000000000000000000012",
-                  "runId": "run_00000000000000000000000000000013",
+                  "itemId": "item_00000000000000000000000000000013",
+                  "turnId": "turn_00000000000000000000000000000011",
+                  "runId": "run_00000000000000000000000000000012",
                   "kind": "message",
                   "role": "user",
                   "tokens": 79
                 },
                 {
-                  "itemId": "item_00000000000000000000000000000016",
-                  "turnId": "turn_00000000000000000000000000000012",
-                  "runId": "run_00000000000000000000000000000013",
+                  "itemId": "item_00000000000000000000000000000015",
+                  "turnId": "turn_00000000000000000000000000000011",
+                  "runId": "run_00000000000000000000000000000012",
                   "kind": "tool_call",
                   "role": "assistant",
                   "tokens": 189
                 },
                 {
-                  "itemId": "item_00000000000000000000000000000017",
-                  "turnId": "turn_00000000000000000000000000000012",
-                  "runId": "run_00000000000000000000000000000013",
+                  "itemId": "item_00000000000000000000000000000016",
+                  "turnId": "turn_00000000000000000000000000000011",
+                  "runId": "run_00000000000000000000000000000012",
                   "kind": "tool_result",
                   "role": "tool",
                   "tokens": 309
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000001a",
-                  "turnId": "turn_00000000000000000000000000000018",
-                  "runId": "run_00000000000000000000000000000019",
+                  "itemId": "item_00000000000000000000000000000019",
+                  "turnId": "turn_00000000000000000000000000000017",
+                  "runId": "run_00000000000000000000000000000018",
                   "kind": "message",
                   "role": "user",
                   "tokens": 79
@@ -3100,81 +3037,81 @@
               "contextRevision": 1,
               "historyItems": [
                 {
-                  "itemId": "item_00000000000000000000000000000006",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_00000000000000000000000000000005",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "message",
                   "role": "user",
                   "tokens": 83
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000000a",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_00000000000000000000000000000009",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "tool_call",
                   "role": "assistant",
                   "tokens": 172
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000000b",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_0000000000000000000000000000000a",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "tool_result",
                   "role": "tool",
                   "tokens": 521
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000000e",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_0000000000000000000000000000000d",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "tool_call",
                   "role": "assistant",
                   "tokens": 226
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000000f",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_0000000000000000000000000000000e",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "tool_result",
                   "role": "tool",
                   "tokens": 554
                 },
                 {
-                  "itemId": "item_00000000000000000000000000000010",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_0000000000000000000000000000000f",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "message",
                   "role": "assistant",
                   "tokens": 105
                 },
                 {
-                  "itemId": "item_00000000000000000000000000000014",
-                  "turnId": "turn_00000000000000000000000000000012",
-                  "runId": "run_00000000000000000000000000000013",
+                  "itemId": "item_00000000000000000000000000000013",
+                  "turnId": "turn_00000000000000000000000000000011",
+                  "runId": "run_00000000000000000000000000000012",
                   "kind": "message",
                   "role": "user",
                   "tokens": 79
                 },
                 {
-                  "itemId": "item_00000000000000000000000000000016",
-                  "turnId": "turn_00000000000000000000000000000012",
-                  "runId": "run_00000000000000000000000000000013",
+                  "itemId": "item_00000000000000000000000000000015",
+                  "turnId": "turn_00000000000000000000000000000011",
+                  "runId": "run_00000000000000000000000000000012",
                   "kind": "tool_call",
                   "role": "assistant",
                   "tokens": 189
                 },
                 {
-                  "itemId": "item_00000000000000000000000000000017",
-                  "turnId": "turn_00000000000000000000000000000012",
-                  "runId": "run_00000000000000000000000000000013",
+                  "itemId": "item_00000000000000000000000000000016",
+                  "turnId": "turn_00000000000000000000000000000011",
+                  "runId": "run_00000000000000000000000000000012",
                   "kind": "tool_result",
                   "role": "tool",
                   "tokens": 309
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000001a",
-                  "turnId": "turn_00000000000000000000000000000018",
-                  "runId": "run_00000000000000000000000000000019",
+                  "itemId": "item_00000000000000000000000000000019",
+                  "turnId": "turn_00000000000000000000000000000017",
+                  "runId": "run_00000000000000000000000000000018",
                   "kind": "message",
                   "role": "user",
                   "tokens": 79
@@ -3203,8 +3140,8 @@
               "memoryContextCharacters": 0,
               "compactionSummary": ""
             },
-            "turnId": "turn_00000000000000000000000000000018",
-            "runId": "run_00000000000000000000000000000019"
+            "turnId": "turn_00000000000000000000000000000017",
+            "runId": "run_00000000000000000000000000000018"
           }
         }
       }
@@ -3217,19 +3154,18 @@
         "method": "event",
         "params": {
           "seq": 45,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "item.started",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000018",
-          "runId": "run_00000000000000000000000000000019",
-          "itemId": "item_0000000000000000000000000000001b",
+          "turnId": "turn_00000000000000000000000000000017",
+          "runId": "run_00000000000000000000000000000018",
+          "itemId": "item_0000000000000000000000000000001a",
           "timestamp": "2026-08-15T12:00:00.045Z",
           "payload": {
             "item": {
-              "id": "item_0000000000000000000000000000001b",
-              "turnId": "turn_00000000000000000000000000000018",
-              "runId": "run_00000000000000000000000000000019",
+              "id": "item_0000000000000000000000000000001a",
+              "turnId": "turn_00000000000000000000000000000017",
+              "runId": "run_00000000000000000000000000000018",
               "ordinal": 2,
               "kind": "message",
               "role": "assistant",
@@ -3239,9 +3175,9 @@
               "createdAt": "2026-08-15T12:00:00.045Z",
               "updatedAt": "2026-08-15T12:00:00.045Z"
             },
-            "turnId": "turn_00000000000000000000000000000018",
-            "runId": "run_00000000000000000000000000000019",
-            "itemId": "item_0000000000000000000000000000001b"
+            "turnId": "turn_00000000000000000000000000000017",
+            "runId": "run_00000000000000000000000000000018",
+            "itemId": "item_0000000000000000000000000000001a"
           }
         }
       }
@@ -3254,19 +3190,18 @@
         "method": "event",
         "params": {
           "seq": 46,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "item.delta",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000018",
-          "runId": "run_00000000000000000000000000000019",
-          "itemId": "item_0000000000000000000000000000001b",
+          "turnId": "turn_00000000000000000000000000000017",
+          "runId": "run_00000000000000000000000000000018",
+          "itemId": "item_0000000000000000000000000000001a",
           "timestamp": "2026-08-15T12:00:00.046Z",
           "payload": {
             "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-            "turnId": "turn_00000000000000000000000000000018",
-            "runId": "run_00000000000000000000000000000019",
-            "itemId": "item_0000000000000000000000000000001b"
+            "turnId": "turn_00000000000000000000000000000017",
+            "runId": "run_00000000000000000000000000000018",
+            "itemId": "item_0000000000000000000000000000001a"
           }
         }
       }
@@ -3279,19 +3214,18 @@
         "method": "event",
         "params": {
           "seq": 47,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "item.completed",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000018",
-          "runId": "run_00000000000000000000000000000019",
-          "itemId": "item_0000000000000000000000000000001b",
+          "turnId": "turn_00000000000000000000000000000017",
+          "runId": "run_00000000000000000000000000000018",
+          "itemId": "item_0000000000000000000000000000001a",
           "timestamp": "2026-08-15T12:00:00.047Z",
           "payload": {
             "item": {
-              "id": "item_0000000000000000000000000000001b",
-              "turnId": "turn_00000000000000000000000000000018",
-              "runId": "run_00000000000000000000000000000019",
+              "id": "item_0000000000000000000000000000001a",
+              "turnId": "turn_00000000000000000000000000000017",
+              "runId": "run_00000000000000000000000000000018",
               "ordinal": 2,
               "kind": "message",
               "role": "assistant",
@@ -3301,9 +3235,9 @@
               "createdAt": "2026-08-15T12:00:00.045Z",
               "updatedAt": "2026-08-15T12:00:00.047Z"
             },
-            "turnId": "turn_00000000000000000000000000000018",
-            "runId": "run_00000000000000000000000000000019",
-            "itemId": "item_0000000000000000000000000000001b"
+            "turnId": "turn_00000000000000000000000000000017",
+            "runId": "run_00000000000000000000000000000018",
+            "itemId": "item_0000000000000000000000000000001a"
           }
         }
       }
@@ -3316,12 +3250,11 @@
         "method": "event",
         "params": {
           "seq": 48,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "model.response_finished",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000018",
-          "runId": "run_00000000000000000000000000000019",
+          "turnId": "turn_00000000000000000000000000000017",
+          "runId": "run_00000000000000000000000000000018",
           "itemId": null,
           "timestamp": "2026-08-15T12:00:00.048Z",
           "payload": {
@@ -3335,8 +3268,8 @@
             "usage": null,
             "activityDate": null,
             "finishedAt": "2026-08-15T12:00:00.048Z",
-            "turnId": "turn_00000000000000000000000000000018",
-            "runId": "run_00000000000000000000000000000019"
+            "turnId": "turn_00000000000000000000000000000017",
+            "runId": "run_00000000000000000000000000000018"
           }
         }
       }
@@ -3349,19 +3282,18 @@
         "method": "event",
         "params": {
           "seq": 49,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "context.compacted",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000018",
-          "runId": "run_00000000000000000000000000000019",
+          "turnId": "turn_00000000000000000000000000000017",
+          "runId": "run_00000000000000000000000000000018",
           "itemId": null,
           "timestamp": "2026-08-15T12:00:00.049Z",
           "payload": {
             "revision": 2,
             "droppedTurns": [],
             "omittedItemIds": [
-              "item_0000000000000000000000000000001b"
+              "item_0000000000000000000000000000001a"
             ],
             "trigger": "budget_exceeded",
             "targetTokens": 5700,
@@ -3369,108 +3301,108 @@
               "revision": 2,
               "historyGroups": [
                 {
-                  "turnId": "turn_00000000000000000000000000000004",
+                  "turnId": "turn_00000000000000000000000000000003",
                   "itemIds": [
-                    "item_00000000000000000000000000000006",
+                    "item_00000000000000000000000000000005",
+                    "item_00000000000000000000000000000009",
                     "item_0000000000000000000000000000000a",
-                    "item_0000000000000000000000000000000b",
+                    "item_0000000000000000000000000000000d",
                     "item_0000000000000000000000000000000e",
-                    "item_0000000000000000000000000000000f",
-                    "item_00000000000000000000000000000010"
+                    "item_0000000000000000000000000000000f"
                   ]
                 },
                 {
-                  "turnId": "turn_00000000000000000000000000000012",
+                  "turnId": "turn_00000000000000000000000000000011",
                   "itemIds": [
-                    "item_00000000000000000000000000000014",
-                    "item_00000000000000000000000000000016",
-                    "item_00000000000000000000000000000017"
+                    "item_00000000000000000000000000000013",
+                    "item_00000000000000000000000000000015",
+                    "item_00000000000000000000000000000016"
                   ]
                 },
                 {
-                  "turnId": "turn_00000000000000000000000000000018",
+                  "turnId": "turn_00000000000000000000000000000017",
                   "itemIds": [
-                    "item_0000000000000000000000000000001a"
+                    "item_00000000000000000000000000000019"
                   ]
                 }
               ],
               "historyItems": [
                 {
-                  "itemId": "item_00000000000000000000000000000006",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_00000000000000000000000000000005",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "message",
                   "role": "user",
                   "tokens": 83
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000000a",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_00000000000000000000000000000009",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "tool_call",
                   "role": "assistant",
                   "tokens": 172
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000000b",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_0000000000000000000000000000000a",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "tool_result",
                   "role": "tool",
                   "tokens": 521
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000000e",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_0000000000000000000000000000000d",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "tool_call",
                   "role": "assistant",
                   "tokens": 226
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000000f",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_0000000000000000000000000000000e",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "tool_result",
                   "role": "tool",
                   "tokens": 554
                 },
                 {
-                  "itemId": "item_00000000000000000000000000000010",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_0000000000000000000000000000000f",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "message",
                   "role": "assistant",
                   "tokens": 105
                 },
                 {
-                  "itemId": "item_00000000000000000000000000000014",
-                  "turnId": "turn_00000000000000000000000000000012",
-                  "runId": "run_00000000000000000000000000000013",
+                  "itemId": "item_00000000000000000000000000000013",
+                  "turnId": "turn_00000000000000000000000000000011",
+                  "runId": "run_00000000000000000000000000000012",
                   "kind": "message",
                   "role": "user",
                   "tokens": 79
                 },
                 {
-                  "itemId": "item_00000000000000000000000000000016",
-                  "turnId": "turn_00000000000000000000000000000012",
-                  "runId": "run_00000000000000000000000000000013",
+                  "itemId": "item_00000000000000000000000000000015",
+                  "turnId": "turn_00000000000000000000000000000011",
+                  "runId": "run_00000000000000000000000000000012",
                   "kind": "tool_call",
                   "role": "assistant",
                   "tokens": 189
                 },
                 {
-                  "itemId": "item_00000000000000000000000000000017",
-                  "turnId": "turn_00000000000000000000000000000012",
-                  "runId": "run_00000000000000000000000000000013",
+                  "itemId": "item_00000000000000000000000000000016",
+                  "turnId": "turn_00000000000000000000000000000011",
+                  "runId": "run_00000000000000000000000000000012",
                   "kind": "tool_result",
                   "role": "tool",
                   "tokens": 309
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000001a",
-                  "turnId": "turn_00000000000000000000000000000018",
-                  "runId": "run_00000000000000000000000000000019",
+                  "itemId": "item_00000000000000000000000000000019",
+                  "turnId": "turn_00000000000000000000000000000017",
+                  "runId": "run_00000000000000000000000000000018",
                   "kind": "message",
                   "role": "user",
                   "tokens": 79
@@ -3498,10 +3430,10 @@
               },
               "memoryContextCharacters": 0,
               "compactionSummary": "",
-              "currentRunOmittedThroughItemId": "item_0000000000000000000000000000001b"
+              "currentRunOmittedThroughItemId": "item_0000000000000000000000000000001a"
             },
-            "turnId": "turn_00000000000000000000000000000018",
-            "runId": "run_00000000000000000000000000000019"
+            "turnId": "turn_00000000000000000000000000000017",
+            "runId": "run_00000000000000000000000000000018"
           }
         }
       }
@@ -3514,12 +3446,11 @@
         "method": "event",
         "params": {
           "seq": 50,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "model.input_prepared",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000018",
-          "runId": "run_00000000000000000000000000000019",
+          "turnId": "turn_00000000000000000000000000000017",
+          "runId": "run_00000000000000000000000000000018",
           "itemId": null,
           "timestamp": "2026-08-15T12:00:00.050Z",
           "payload": {
@@ -3531,81 +3462,81 @@
               "contextRevision": 2,
               "historyItems": [
                 {
-                  "itemId": "item_00000000000000000000000000000006",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_00000000000000000000000000000005",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "message",
                   "role": "user",
                   "tokens": 83
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000000a",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_00000000000000000000000000000009",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "tool_call",
                   "role": "assistant",
                   "tokens": 172
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000000b",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_0000000000000000000000000000000a",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "tool_result",
                   "role": "tool",
                   "tokens": 521
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000000e",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_0000000000000000000000000000000d",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "tool_call",
                   "role": "assistant",
                   "tokens": 226
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000000f",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_0000000000000000000000000000000e",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "tool_result",
                   "role": "tool",
                   "tokens": 554
                 },
                 {
-                  "itemId": "item_00000000000000000000000000000010",
-                  "turnId": "turn_00000000000000000000000000000004",
-                  "runId": "run_00000000000000000000000000000005",
+                  "itemId": "item_0000000000000000000000000000000f",
+                  "turnId": "turn_00000000000000000000000000000003",
+                  "runId": "run_00000000000000000000000000000004",
                   "kind": "message",
                   "role": "assistant",
                   "tokens": 105
                 },
                 {
-                  "itemId": "item_00000000000000000000000000000014",
-                  "turnId": "turn_00000000000000000000000000000012",
-                  "runId": "run_00000000000000000000000000000013",
+                  "itemId": "item_00000000000000000000000000000013",
+                  "turnId": "turn_00000000000000000000000000000011",
+                  "runId": "run_00000000000000000000000000000012",
                   "kind": "message",
                   "role": "user",
                   "tokens": 79
                 },
                 {
-                  "itemId": "item_00000000000000000000000000000016",
-                  "turnId": "turn_00000000000000000000000000000012",
-                  "runId": "run_00000000000000000000000000000013",
+                  "itemId": "item_00000000000000000000000000000015",
+                  "turnId": "turn_00000000000000000000000000000011",
+                  "runId": "run_00000000000000000000000000000012",
                   "kind": "tool_call",
                   "role": "assistant",
                   "tokens": 189
                 },
                 {
-                  "itemId": "item_00000000000000000000000000000017",
-                  "turnId": "turn_00000000000000000000000000000012",
-                  "runId": "run_00000000000000000000000000000013",
+                  "itemId": "item_00000000000000000000000000000016",
+                  "turnId": "turn_00000000000000000000000000000011",
+                  "runId": "run_00000000000000000000000000000012",
                   "kind": "tool_result",
                   "role": "tool",
                   "tokens": 309
                 },
                 {
-                  "itemId": "item_0000000000000000000000000000001a",
-                  "turnId": "turn_00000000000000000000000000000018",
-                  "runId": "run_00000000000000000000000000000019",
+                  "itemId": "item_00000000000000000000000000000019",
+                  "turnId": "turn_00000000000000000000000000000017",
+                  "runId": "run_00000000000000000000000000000018",
                   "kind": "message",
                   "role": "user",
                   "tokens": 79
@@ -3634,8 +3565,8 @@
               "memoryContextCharacters": 0,
               "compactionSummary": ""
             },
-            "turnId": "turn_00000000000000000000000000000018",
-            "runId": "run_00000000000000000000000000000019"
+            "turnId": "turn_00000000000000000000000000000017",
+            "runId": "run_00000000000000000000000000000018"
           }
         }
       }
@@ -3648,12 +3579,11 @@
         "method": "event",
         "params": {
           "seq": 51,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "model.response_finished",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000018",
-          "runId": "run_00000000000000000000000000000019",
+          "turnId": "turn_00000000000000000000000000000017",
+          "runId": "run_00000000000000000000000000000018",
           "itemId": null,
           "timestamp": "2026-08-15T12:00:00.051Z",
           "payload": {
@@ -3667,8 +3597,8 @@
             "usage": null,
             "activityDate": null,
             "finishedAt": "2026-08-15T12:00:00.051Z",
-            "turnId": "turn_00000000000000000000000000000018",
-            "runId": "run_00000000000000000000000000000019"
+            "turnId": "turn_00000000000000000000000000000017",
+            "runId": "run_00000000000000000000000000000018"
           }
         }
       }
@@ -3681,19 +3611,18 @@
         "method": "event",
         "params": {
           "seq": 52,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "run.settled",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000018",
-          "runId": "run_00000000000000000000000000000019",
+          "turnId": "turn_00000000000000000000000000000017",
+          "runId": "run_00000000000000000000000000000018",
           "itemId": null,
           "timestamp": "2026-08-15T12:00:00.052Z",
           "payload": {
             "status": "completed",
             "settledAt": "2026-08-15T12:00:00.052Z",
-            "turnId": "turn_00000000000000000000000000000018",
-            "runId": "run_00000000000000000000000000000019"
+            "turnId": "turn_00000000000000000000000000000017",
+            "runId": "run_00000000000000000000000000000018"
           }
         }
       }
@@ -3706,33 +3635,25 @@
         "method": "event",
         "params": {
           "seq": 53,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "thread.created",
-          "threadId": "thread_0000000000000000000000000000001c",
-          "branchId": "branch_0000000000000000000000000000001d",
+          "threadId": "thread_0000000000000000000000000000001b",
           "turnId": null,
           "runId": null,
           "itemId": null,
           "timestamp": "2026-08-15T12:00:00.053Z",
           "payload": {
             "thread": {
-              "id": "thread_0000000000000000000000000000001c",
+              "id": "thread_0000000000000000000000000000001b",
               "title": "Golden child",
-              "defaultBranchId": "branch_0000000000000000000000000000001d",
               "workspace": null,
               "createdAt": "2026-08-15T12:00:00.053Z",
               "updatedAt": "2026-08-15T12:00:00.053Z",
               "archivedAt": null
             },
-            "branch": {
-              "id": "branch_0000000000000000000000000000001d",
-              "threadId": "thread_0000000000000000000000000000001c",
-              "createdAt": "2026-08-15T12:00:00.053Z",
-              "isDefault": true
-            },
             "origin": "agent",
             "agent": {
-              "parentRunId": "run_00000000000000000000000000000013",
+              "parentRunId": "run_00000000000000000000000000000012",
               "parentThreadId": "thread_00000000000000000000000000000001",
               "path": "root/golden-child",
               "depth": 1,
@@ -3751,27 +3672,25 @@
         "method": "event",
         "params": {
           "seq": 54,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "item.completed",
-          "threadId": "thread_0000000000000000000000000000001c",
-          "branchId": "branch_0000000000000000000000000000001d",
-          "turnId": "turn_0000000000000000000000000000001e",
-          "runId": "run_0000000000000000000000000000001f",
-          "itemId": "item_00000000000000000000000000000020",
+          "threadId": "thread_0000000000000000000000000000001b",
+          "turnId": "turn_0000000000000000000000000000001c",
+          "runId": "run_0000000000000000000000000000001d",
+          "itemId": "item_0000000000000000000000000000001e",
           "timestamp": "2026-08-15T12:00:00.054Z",
           "payload": {
             "turn": {
-              "id": "turn_0000000000000000000000000000001e",
-              "threadId": "thread_0000000000000000000000000000001c",
-              "branchId": "branch_0000000000000000000000000000001d",
+              "id": "turn_0000000000000000000000000000001c",
+              "threadId": "thread_0000000000000000000000000000001b",
               "ordinal": 1,
               "status": "queued",
               "createdAt": "2026-08-15T12:00:00.054Z",
               "updatedAt": "2026-08-15T12:00:00.054Z"
             },
             "run": {
-              "id": "run_0000000000000000000000000000001f",
-              "turnId": "turn_0000000000000000000000000000001e",
+              "id": "run_0000000000000000000000000000001d",
+              "turnId": "turn_0000000000000000000000000000001c",
               "providerId": "scripted",
               "modelId": "scripted-v1",
               "executionPolicy": "full_access",
@@ -3781,9 +3700,9 @@
               "skills": []
             },
             "item": {
-              "id": "item_00000000000000000000000000000020",
-              "turnId": "turn_0000000000000000000000000000001e",
-              "runId": "run_0000000000000000000000000000001f",
+              "id": "item_0000000000000000000000000000001e",
+              "turnId": "turn_0000000000000000000000000000001c",
+              "runId": "run_0000000000000000000000000000001d",
               "ordinal": 1,
               "kind": "message",
               "role": "user",
@@ -3794,11 +3713,10 @@
               "updatedAt": "2026-08-15T12:00:00.054Z"
             },
             "runConfig": {
-              "userItemId": "item_00000000000000000000000000000020",
-              "threadId": "thread_0000000000000000000000000000001c",
-              "branchId": "branch_0000000000000000000000000000001d",
-              "turnId": "turn_0000000000000000000000000000001e",
-              "runId": "run_0000000000000000000000000000001f",
+              "userItemId": "item_0000000000000000000000000000001e",
+              "threadId": "thread_0000000000000000000000000000001b",
+              "turnId": "turn_0000000000000000000000000000001c",
+              "runId": "run_0000000000000000000000000000001d",
               "workspace": null,
               "providerId": "scripted",
               "modelId": "scripted-v1",
@@ -3830,9 +3748,9 @@
               },
               "contextWindow": 32768
             },
-            "turnId": "turn_0000000000000000000000000000001e",
-            "runId": "run_0000000000000000000000000000001f",
-            "itemId": "item_00000000000000000000000000000020"
+            "turnId": "turn_0000000000000000000000000000001c",
+            "runId": "run_0000000000000000000000000000001d",
+            "itemId": "item_0000000000000000000000000000001e"
           }
         }
       }
@@ -3845,18 +3763,17 @@
         "method": "event",
         "params": {
           "seq": 55,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "run.state_changed",
-          "threadId": "thread_0000000000000000000000000000001c",
-          "branchId": "branch_0000000000000000000000000000001d",
-          "turnId": "turn_0000000000000000000000000000001e",
-          "runId": "run_0000000000000000000000000000001f",
+          "threadId": "thread_0000000000000000000000000000001b",
+          "turnId": "turn_0000000000000000000000000000001c",
+          "runId": "run_0000000000000000000000000000001d",
           "itemId": null,
           "timestamp": "2026-08-15T12:00:00.054Z",
           "payload": {
             "status": "queued",
-            "turnId": "turn_0000000000000000000000000000001e",
-            "runId": "run_0000000000000000000000000000001f"
+            "turnId": "turn_0000000000000000000000000000001c",
+            "runId": "run_0000000000000000000000000000001d"
           }
         }
       }
@@ -3869,18 +3786,17 @@
         "method": "event",
         "params": {
           "seq": 56,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "run.state_changed",
-          "threadId": "thread_0000000000000000000000000000001c",
-          "branchId": "branch_0000000000000000000000000000001d",
-          "turnId": "turn_0000000000000000000000000000001e",
-          "runId": "run_0000000000000000000000000000001f",
+          "threadId": "thread_0000000000000000000000000000001b",
+          "turnId": "turn_0000000000000000000000000000001c",
+          "runId": "run_0000000000000000000000000000001d",
           "itemId": null,
           "timestamp": "2026-08-15T12:00:00.055Z",
           "payload": {
             "status": "running",
-            "turnId": "turn_0000000000000000000000000000001e",
-            "runId": "run_0000000000000000000000000000001f"
+            "turnId": "turn_0000000000000000000000000000001c",
+            "runId": "run_0000000000000000000000000000001d"
           }
         }
       }
@@ -3893,12 +3809,11 @@
         "method": "event",
         "params": {
           "seq": 57,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "model.input_prepared",
-          "threadId": "thread_0000000000000000000000000000001c",
-          "branchId": "branch_0000000000000000000000000000001d",
-          "turnId": "turn_0000000000000000000000000000001e",
-          "runId": "run_0000000000000000000000000000001f",
+          "threadId": "thread_0000000000000000000000000000001b",
+          "turnId": "turn_0000000000000000000000000000001c",
+          "runId": "run_0000000000000000000000000000001d",
           "itemId": null,
           "timestamp": "2026-08-15T12:00:00.056Z",
           "payload": {
@@ -3908,17 +3823,17 @@
               "revision": 1,
               "historyGroups": [
                 {
-                  "turnId": "turn_0000000000000000000000000000001e",
+                  "turnId": "turn_0000000000000000000000000000001c",
                   "itemIds": [
-                    "item_00000000000000000000000000000020"
+                    "item_0000000000000000000000000000001e"
                   ]
                 }
               ],
               "historyItems": [
                 {
-                  "itemId": "item_00000000000000000000000000000020",
-                  "turnId": "turn_0000000000000000000000000000001e",
-                  "runId": "run_0000000000000000000000000000001f",
+                  "itemId": "item_0000000000000000000000000000001e",
+                  "turnId": "turn_0000000000000000000000000000001c",
+                  "runId": "run_0000000000000000000000000000001d",
                   "kind": "message",
                   "role": "user",
                   "tokens": 94
@@ -3953,9 +3868,9 @@
               "contextRevision": 1,
               "historyItems": [
                 {
-                  "itemId": "item_00000000000000000000000000000020",
-                  "turnId": "turn_0000000000000000000000000000001e",
-                  "runId": "run_0000000000000000000000000000001f",
+                  "itemId": "item_0000000000000000000000000000001e",
+                  "turnId": "turn_0000000000000000000000000000001c",
+                  "runId": "run_0000000000000000000000000000001d",
                   "kind": "message",
                   "role": "user",
                   "tokens": 94
@@ -3984,8 +3899,8 @@
               "memoryContextCharacters": 0,
               "compactionSummary": ""
             },
-            "turnId": "turn_0000000000000000000000000000001e",
-            "runId": "run_0000000000000000000000000000001f"
+            "turnId": "turn_0000000000000000000000000000001c",
+            "runId": "run_0000000000000000000000000000001d"
           }
         }
       }
@@ -3998,19 +3913,18 @@
         "method": "event",
         "params": {
           "seq": 58,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "item.started",
-          "threadId": "thread_0000000000000000000000000000001c",
-          "branchId": "branch_0000000000000000000000000000001d",
-          "turnId": "turn_0000000000000000000000000000001e",
-          "runId": "run_0000000000000000000000000000001f",
-          "itemId": "item_00000000000000000000000000000021",
+          "threadId": "thread_0000000000000000000000000000001b",
+          "turnId": "turn_0000000000000000000000000000001c",
+          "runId": "run_0000000000000000000000000000001d",
+          "itemId": "item_0000000000000000000000000000001f",
           "timestamp": "2026-08-15T12:00:00.057Z",
           "payload": {
             "item": {
-              "id": "item_00000000000000000000000000000021",
-              "turnId": "turn_0000000000000000000000000000001e",
-              "runId": "run_0000000000000000000000000000001f",
+              "id": "item_0000000000000000000000000000001f",
+              "turnId": "turn_0000000000000000000000000000001c",
+              "runId": "run_0000000000000000000000000000001d",
               "ordinal": 2,
               "kind": "message",
               "role": "assistant",
@@ -4020,9 +3934,9 @@
               "createdAt": "2026-08-15T12:00:00.057Z",
               "updatedAt": "2026-08-15T12:00:00.057Z"
             },
-            "turnId": "turn_0000000000000000000000000000001e",
-            "runId": "run_0000000000000000000000000000001f",
-            "itemId": "item_00000000000000000000000000000021"
+            "turnId": "turn_0000000000000000000000000000001c",
+            "runId": "run_0000000000000000000000000000001d",
+            "itemId": "item_0000000000000000000000000000001f"
           }
         }
       }
@@ -4035,19 +3949,18 @@
         "method": "event",
         "params": {
           "seq": 59,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "item.delta",
-          "threadId": "thread_0000000000000000000000000000001c",
-          "branchId": "branch_0000000000000000000000000000001d",
-          "turnId": "turn_0000000000000000000000000000001e",
-          "runId": "run_0000000000000000000000000000001f",
-          "itemId": "item_00000000000000000000000000000021",
+          "threadId": "thread_0000000000000000000000000000001b",
+          "turnId": "turn_0000000000000000000000000000001c",
+          "runId": "run_0000000000000000000000000000001d",
+          "itemId": "item_0000000000000000000000000000001f",
           "timestamp": "2026-08-15T12:00:00.058Z",
           "payload": {
             "delta": "Golden child completed",
-            "turnId": "turn_0000000000000000000000000000001e",
-            "runId": "run_0000000000000000000000000000001f",
-            "itemId": "item_00000000000000000000000000000021"
+            "turnId": "turn_0000000000000000000000000000001c",
+            "runId": "run_0000000000000000000000000000001d",
+            "itemId": "item_0000000000000000000000000000001f"
           }
         }
       }
@@ -4060,19 +3973,18 @@
         "method": "event",
         "params": {
           "seq": 60,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "item.completed",
-          "threadId": "thread_0000000000000000000000000000001c",
-          "branchId": "branch_0000000000000000000000000000001d",
-          "turnId": "turn_0000000000000000000000000000001e",
-          "runId": "run_0000000000000000000000000000001f",
-          "itemId": "item_00000000000000000000000000000021",
+          "threadId": "thread_0000000000000000000000000000001b",
+          "turnId": "turn_0000000000000000000000000000001c",
+          "runId": "run_0000000000000000000000000000001d",
+          "itemId": "item_0000000000000000000000000000001f",
           "timestamp": "2026-08-15T12:00:00.059Z",
           "payload": {
             "item": {
-              "id": "item_00000000000000000000000000000021",
-              "turnId": "turn_0000000000000000000000000000001e",
-              "runId": "run_0000000000000000000000000000001f",
+              "id": "item_0000000000000000000000000000001f",
+              "turnId": "turn_0000000000000000000000000000001c",
+              "runId": "run_0000000000000000000000000000001d",
               "ordinal": 2,
               "kind": "message",
               "role": "assistant",
@@ -4082,9 +3994,9 @@
               "createdAt": "2026-08-15T12:00:00.057Z",
               "updatedAt": "2026-08-15T12:00:00.059Z"
             },
-            "turnId": "turn_0000000000000000000000000000001e",
-            "runId": "run_0000000000000000000000000000001f",
-            "itemId": "item_00000000000000000000000000000021"
+            "turnId": "turn_0000000000000000000000000000001c",
+            "runId": "run_0000000000000000000000000000001d",
+            "itemId": "item_0000000000000000000000000000001f"
           }
         }
       }
@@ -4097,12 +4009,11 @@
         "method": "event",
         "params": {
           "seq": 61,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "model.response_finished",
-          "threadId": "thread_0000000000000000000000000000001c",
-          "branchId": "branch_0000000000000000000000000000001d",
-          "turnId": "turn_0000000000000000000000000000001e",
-          "runId": "run_0000000000000000000000000000001f",
+          "threadId": "thread_0000000000000000000000000000001b",
+          "turnId": "turn_0000000000000000000000000000001c",
+          "runId": "run_0000000000000000000000000000001d",
           "itemId": null,
           "timestamp": "2026-08-15T12:00:00.060Z",
           "payload": {
@@ -4116,8 +4027,8 @@
             "usage": null,
             "activityDate": null,
             "finishedAt": "2026-08-15T12:00:00.060Z",
-            "turnId": "turn_0000000000000000000000000000001e",
-            "runId": "run_0000000000000000000000000000001f"
+            "turnId": "turn_0000000000000000000000000000001c",
+            "runId": "run_0000000000000000000000000000001d"
           }
         }
       }
@@ -4130,19 +4041,18 @@
         "method": "event",
         "params": {
           "seq": 62,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "run.settled",
-          "threadId": "thread_0000000000000000000000000000001c",
-          "branchId": "branch_0000000000000000000000000000001d",
-          "turnId": "turn_0000000000000000000000000000001e",
-          "runId": "run_0000000000000000000000000000001f",
+          "threadId": "thread_0000000000000000000000000000001b",
+          "turnId": "turn_0000000000000000000000000000001c",
+          "runId": "run_0000000000000000000000000000001d",
           "itemId": null,
           "timestamp": "2026-08-15T12:00:00.061Z",
           "payload": {
             "status": "completed",
             "settledAt": "2026-08-15T12:00:00.061Z",
-            "turnId": "turn_0000000000000000000000000000001e",
-            "runId": "run_0000000000000000000000000000001f"
+            "turnId": "turn_0000000000000000000000000000001c",
+            "runId": "run_0000000000000000000000000000001d"
           }
         }
       }
@@ -4155,23 +4065,22 @@
         "method": "event",
         "params": {
           "seq": 63,
-          "schemaVersion": 16,
+          "schemaVersion": 17,
           "type": "agent.notice",
           "threadId": "thread_00000000000000000000000000000001",
-          "branchId": "branch_00000000000000000000000000000002",
-          "turnId": "turn_00000000000000000000000000000012",
+          "turnId": "turn_00000000000000000000000000000011",
           "runId": null,
           "itemId": null,
           "timestamp": "2026-08-15T12:00:00.062Z",
           "payload": {
-            "childThreadId": "thread_0000000000000000000000000000001c",
-            "childRunId": "run_0000000000000000000000000000001f",
+            "childThreadId": "thread_0000000000000000000000000000001b",
+            "childRunId": "run_0000000000000000000000000000001d",
             "childTitle": "Golden child",
             "taskName": "root/golden-child",
             "status": "completed",
             "summary": "Golden child completed",
-            "content": "<subagent_notification>\n{\"agent_path\":\"root/golden-child\",\"agent_thread_id\":\"thread_0000000000000000000000000000001c\",\"title\":\"Golden child\",\"status\":\"completed\",\"summary\":\"Golden child completed\"}\n</subagent_notification>",
-            "turnId": "turn_00000000000000000000000000000012"
+            "content": "<subagent_notification>\n{\"agent_path\":\"root/golden-child\",\"agent_thread_id\":\"thread_0000000000000000000000000000001b\",\"title\":\"Golden child\",\"status\":\"completed\",\"summary\":\"Golden child completed\"}\n</subagent_notification>",
+            "turnId": "turn_00000000000000000000000000000011"
           }
         }
       }

@@ -100,7 +100,6 @@ def test_agent_tree_resources_aggregate_runs_tokens_calls_and_active_agents(
         root_run = prepare_turn(
             store,
             thread_id=root.id,
-            branch_id=root.default_branch_id,
             content="root task",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -126,7 +125,6 @@ def test_agent_tree_resources_aggregate_runs_tokens_calls_and_active_agents(
         child_run = prepare_turn(
             store,
             thread_id=child.id,
-            branch_id=child.default_branch_id,
             content="child task",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -186,7 +184,6 @@ def test_agent_tree_budget_assertions_are_stage_aware(
         token_run = prepare_turn(
             store,
             thread_id=token_root.id,
-            branch_id=token_root.default_branch_id,
             content="token task",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -210,7 +207,6 @@ def test_agent_tree_budget_assertions_are_stage_aware(
         call_run = prepare_turn(
             store,
             thread_id=call_root.id,
-            branch_id=call_root.default_branch_id,
             content="call task",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -230,7 +226,6 @@ def test_agent_tree_budget_assertions_are_stage_aware(
         active_root_run = prepare_turn(
             store,
             thread_id=active_root.id,
-            branch_id=active_root.default_branch_id,
             content="active root task",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -249,7 +244,6 @@ def test_agent_tree_budget_assertions_are_stage_aware(
         prepare_turn(
             store,
             thread_id=child.id,
-            branch_id=child.default_branch_id,
             content="active child",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -272,7 +266,6 @@ def test_agent_tree_wall_budget_uses_run_elapsed_time(
         run = prepare_turn(
             store,
             thread_id=root.id,
-            branch_id=root.default_branch_id,
             content="wall task",
             provider_id="scripted",
             model_id="scripted-v1",

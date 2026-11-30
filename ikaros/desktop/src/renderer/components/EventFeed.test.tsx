@@ -74,22 +74,14 @@ function threadWith(events: AgentEvent[]): Thread {
     id: "thread-feed-measurement",
     projectId: null,
     title: "Feed measurement",
-    activeBranchId: "branch-feed-measurement",
-    branches: [
+    turns: [
       {
-        id: "branch-feed-measurement",
-        threadId: "thread-feed-measurement",
-        turns: [
-          {
-            id: "turn-feed-measurement",
-            branchId: "branch-feed-measurement",
-            status: "running",
-            events,
-          },
-        ],
-        createdAt: "2026-08-06T06:00:00.000Z",
+        id: "turn-feed-measurement",
+        status: "running",
+        events,
       },
     ],
+    createdAt: "2026-08-06T06:00:00.000Z",
     updatedAt: "2026-08-06T06:00:00.000Z",
   };
 }
@@ -149,7 +141,7 @@ describe("EventFeed dynamic row measurement", () => {
       message("user-progress", "turn-feed-measurement", "user", "Question"),
       message("assistant-progress", "turn-feed-measurement", "assistant", "Answer"),
     ]);
-    Object.assign(thread.branches[0].turns[0], {
+    Object.assign(thread.turns[0], {
       runId: "run-progress-order",
       status: "completed",
       runProgress: {
@@ -185,7 +177,7 @@ describe("EventFeed dynamic row measurement", () => {
 
   it("shows a failed Runtime outcome even when no assistant Item was created", () => {
     const thread = threadWith([]);
-    Object.assign(thread.branches[0].turns[0], {
+    Object.assign(thread.turns[0], {
       runId: "run-failed-before-response",
       status: "failed",
       reasonCode: "provider_authentication",
@@ -204,7 +196,7 @@ describe("EventFeed dynamic row measurement", () => {
     expect(screen.getByRole("status", { name: "This run failed" })).toBeVisible();
     expect(screen.getByText(/provider_authentication/)).toBeVisible();
     expect(screen.queryByText("What should we work on?")).toBeNull();
-    expect(thread.branches[0].turns[0].events).toEqual([]);
+    expect(thread.turns[0].events).toEqual([]);
   });
 
   it("shows a retryable history error instead of an empty conversation", () => {
@@ -293,27 +285,20 @@ describe("EventFeed dynamic row measurement", () => {
     const loadOlderRuntimeTurns = vi.fn(async (threadId: string) => {
       const state = useAppStore.getState();
       const current = state.threads.find((candidate) => candidate.id === threadId);
-      const branch = current?.branches[0];
-      if (!current || !branch) throw new Error("Expected current Runtime Thread");
+      if (!current) throw new Error("Expected current Runtime Thread");
       useAppStore.setState({
         threads: [
           {
             ...current,
-            branches: [
+            turns: [
               {
-                ...branch,
-                turns: [
-                  {
-                    id: "turn-earlier",
-                    branchId: branch.id,
-                    status: "completed",
-                    events: [
-                      message("user-earlier", "turn-earlier", "user", "Earlier turn"),
-                    ],
-                  },
-                  ...branch.turns,
+                id: "turn-earlier",
+                status: "completed",
+                events: [
+                  message("user-earlier", "turn-earlier", "user", "Earlier turn"),
                 ],
               },
+              ...current.turns,
             ],
           },
         ],
@@ -428,7 +413,6 @@ describe("EventFeed dynamic row measurement", () => {
     act(() => {
       useAppStore.getState().appendAgentEvent(
         thread.id,
-        thread.activeBranchId,
         message("user-2", "turn-follow-up", "user", "What does that mean?"),
         "running",
       );
@@ -477,7 +461,6 @@ describe("EventFeed dynamic row measurement", () => {
     act(() => {
       useAppStore.getState().appendAgentEvent(
         thread.id,
-        thread.activeBranchId,
         message(
           "assistant-1",
           "turn-feed-measurement",
@@ -595,7 +578,6 @@ describe("EventFeed dynamic row measurement", () => {
     act(() => {
       useAppStore.getState().appendAgentEvent(
         thread.id,
-        thread.activeBranchId,
         message("assistant-after-tool", "turn-feed-measurement", "assistant", "Done."),
         "completed",
       );
@@ -634,7 +616,6 @@ describe("EventFeed dynamic row measurement", () => {
     act(() => {
       useAppStore.getState().appendAgentEvent(
         thread.id,
-        thread.activeBranchId,
         toolResult("result-late", call.id, "LATE OUTPUT"),
         "completed",
       );
@@ -699,7 +680,7 @@ describe("EventFeed tool call groups", () => {
 
   it("folds a settled run of tool calls into one summary row", () => {
     const thread = groupedThread();
-    Object.assign(thread.branches[0].turns[0], { status: "completed" });
+    Object.assign(thread.turns[0], { status: "completed" });
     useAppStore.setState({ threads: [thread], selectedThreadId: thread.id });
 
     const { container } = render(
@@ -740,7 +721,7 @@ describe("EventFeed tool call groups", () => {
   });
 
   it("does not fold tool calls across a message", () => {
-    const turn = threadWith([]).branches[0].turns[0];
+    const turn = threadWith([]).turns[0];
     const rows = groupToolRows(
       [
         toolCall("a", "A"),

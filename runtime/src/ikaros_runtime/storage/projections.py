@@ -204,7 +204,6 @@ def find_turn_by_client_request_id(
     connection: sqlite3.Connection,
     *,
     thread_id: str,
-    branch_id: str,
     content: str,
     provider_id: str,
     model_id: str,
@@ -214,7 +213,7 @@ def find_turn_by_client_request_id(
     existing = connection.execute(
         """
         SELECT r.id AS run_id, r.turn_id, r.provider_id, r.model_id,
-               t.thread_id, t.branch_id, i.content, i.data_json
+               t.thread_id, i.content, i.data_json
         FROM runs r
         JOIN turns t ON t.id = r.turn_id
         JOIN items i ON i.run_id = r.id AND i.ordinal = 1
@@ -224,10 +223,10 @@ def find_turn_by_client_request_id(
     ).fetchone()
     if existing is None:
         return None
-    expected = (thread_id, branch_id, provider_id, model_id, content)
+    expected = (thread_id, provider_id, model_id, content)
     actual = tuple(
         str(existing[name])
-        for name in ("thread_id", "branch_id", "provider_id", "model_id", "content")
+        for name in ("thread_id", "provider_id", "model_id", "content")
     )
     stored_data = json_loads(str(existing["data_json"]))
     stored_attachments = (
@@ -239,7 +238,6 @@ def find_turn_by_client_request_id(
         turn_id=str(existing["turn_id"]),
         run_id=str(existing["run_id"]),
         thread_id=str(existing["thread_id"]),
-        branch_id=str(existing["branch_id"]),
         initial_events=(),
         newly_created=False,
     )
@@ -249,7 +247,7 @@ def get_run(connection: sqlite3.Connection, run_id: str) -> RunDescriptor:
     row = connection.execute(
         """
         SELECT r.id, r.turn_id, r.provider_id, r.model_id, r.execution_policy,
-               t.thread_id, t.branch_id, th.workspace_json
+               t.thread_id, th.workspace_json
         FROM runs r
         JOIN turns t ON t.id = r.turn_id
         JOIN threads th ON th.id = t.thread_id
@@ -264,7 +262,6 @@ def get_run(connection: sqlite3.Connection, run_id: str) -> RunDescriptor:
         id=row["id"],
         turn_id=row["turn_id"],
         thread_id=row["thread_id"],
-        branch_id=row["branch_id"],
         provider_id=row["provider_id"],
         model_id=row["model_id"],
         execution_policy=row["execution_policy"],
@@ -319,13 +316,13 @@ def run_status(connection: sqlite3.Connection, run_id: str) -> str:
 
 def context_messages(
     connection: sqlite3.Connection,
-    branch_id: str,
+    thread_id: str,
     *,
     through_turn_id: str,
 ) -> list[tuple[str, str]]:
     boundary = connection.execute(
-        "SELECT ordinal FROM turns WHERE id = ? AND branch_id = ?",
-        (through_turn_id, branch_id),
+        "SELECT ordinal FROM turns WHERE id = ? AND thread_id = ?",
+        (through_turn_id, thread_id),
     ).fetchone()
     if boundary is None:
         raise LookupError("context boundary turn was not found")
@@ -335,18 +332,18 @@ def context_messages(
         FROM items i
         JOIN turns t ON t.id = i.turn_id
         JOIN runs r ON r.id = i.run_id
-        WHERE t.branch_id = ? AND t.ordinal <= ? AND i.kind = 'message'
+        WHERE t.thread_id = ? AND t.ordinal <= ? AND i.kind = 'message'
           AND i.status = 'completed' AND i.role IN ('user', 'assistant')
         ORDER BY t.ordinal, r.created_at, r.id, i.ordinal, i.id
         """,
-        (branch_id, int(boundary["ordinal"])),
+        (thread_id, int(boundary["ordinal"])),
     ).fetchall()
     return [(row["role"], row["content"]) for row in rows]
 
 
 def context_items(
     connection: sqlite3.Connection,
-    branch_id: str,
+    thread_id: str,
     *,
     through_turn_id: str,
 ) -> list[ContextItem]:
@@ -354,7 +351,7 @@ def context_items(
         record.to_context_item()
         for record in context_item_records(
             connection,
-            branch_id,
+            thread_id,
             through_turn_id=through_turn_id,
         )
     ]
@@ -362,13 +359,13 @@ def context_items(
 
 def context_item_records(
     connection: sqlite3.Connection,
-    branch_id: str,
+    thread_id: str,
     *,
     through_turn_id: str,
 ) -> list[ContextItemRecord]:
     boundary = connection.execute(
-        "SELECT ordinal FROM turns WHERE id = ? AND branch_id = ?",
-        (through_turn_id, branch_id),
+        "SELECT ordinal FROM turns WHERE id = ? AND thread_id = ?",
+        (through_turn_id, thread_id),
     ).fetchone()
     if boundary is None:
         raise LookupError("context boundary turn was not found")
@@ -376,13 +373,13 @@ def context_item_records(
         """
         SELECT i.id, i.turn_id, i.run_id, i.kind, i.role, i.content, i.data_json
         FROM items i JOIN turns t ON t.id = i.turn_id JOIN runs r ON r.id = i.run_id
-        WHERE t.branch_id = ? AND t.ordinal <= ? AND (
+        WHERE t.thread_id = ? AND t.ordinal <= ? AND (
           (i.kind = 'message' AND i.status = 'completed' AND i.role IN ('user', 'assistant'))
           OR (i.kind IN ('tool_call', 'tool_result') AND i.status IN ('completed', 'failed')
               AND (t.id = ? OR r.status = 'completed'))
         ) ORDER BY t.ordinal, r.created_at, r.id, i.ordinal, i.id
         """,
-        (branch_id, int(boundary["ordinal"]), through_turn_id),
+        (thread_id, int(boundary["ordinal"]), through_turn_id),
     ).fetchall()
     return [
         ContextItemRecord(
@@ -457,7 +454,7 @@ def apply_event(
         except ValueError as error:
             raise RuntimeError("Agent notice event is invalid") from error
         parent = connection.execute(
-            "SELECT t.thread_id, t.branch_id FROM turns t WHERE t.id = ?",
+            "SELECT t.thread_id FROM turns t WHERE t.id = ?",
             (notice.after_turn_id,),
         ).fetchone()
         child_run = connection.execute(
@@ -471,7 +468,6 @@ def apply_event(
         if (
             parent is None
             or str(parent["thread_id"]) != notice.parent_thread_id
-            or str(parent["branch_id"]) != event.branch_id
             or child_run is None
             or str(child_run["thread_id"]) != notice.child_thread_id
         ):
@@ -500,7 +496,7 @@ def apply_event(
             if not isinstance(value, str) or not value.strip():
                 raise RuntimeError(f"agent.message_queued {label} is invalid")
         target = connection.execute(
-            "SELECT default_branch_id FROM threads WHERE id = ?",
+            "SELECT 1 FROM threads WHERE id = ?",
             (event.thread_id,),
         ).fetchone()
         source = connection.execute(
@@ -512,7 +508,6 @@ def apply_event(
         _require_event_scope(
             event,
             thread_id=event.thread_id,
-            branch_id=str(target["default_branch_id"]),
             turn_id=None,
             run_id=None,
             item_id=None,
@@ -623,29 +618,23 @@ def apply_event(
     if event_type == "thread.created":
         _require_keys(
             payload,
-            {"thread", "branch"},
+            {"thread"},
             {"clientRequestId", "origin", "agent", "agentTreeBudget"},
         )
         thread = _record(payload, "thread", _THREAD_KEYS)
-        branch = _record(payload, "branch", _BRANCH_KEYS)
         _validate_thread(thread)
-        _validate_branch(branch)
         _validate_optional_client_request(payload)
-        if thread["archivedAt"] is not None or branch["isDefault"] is not True:
+        if thread["archivedAt"] is not None:
             raise RuntimeError("thread.created payload state is invalid")
         _require_equal("thread creation time", thread["createdAt"], event.timestamp)
         _require_equal("thread update time", thread["updatedAt"], event.timestamp)
-        _require_equal("branch creation time", branch["createdAt"], event.timestamp)
         _require_event_scope(
             event,
             thread_id=thread["id"],
-            branch_id=branch["id"],
             turn_id=None,
             run_id=None,
             item_id=None,
         )
-        _require_equal("thread default branch", thread["defaultBranchId"], branch["id"])
-        _require_equal("branch thread", branch["threadId"], thread["id"])
         origin = payload.get("origin", "user")
         if origin not in {"user", "agent"}:
             raise RuntimeError("thread.created origin is invalid")
@@ -666,11 +655,11 @@ def apply_event(
         connection.execute(
             """
             INSERT INTO threads(
-                id, title, title_source, default_branch_id, workspace_json,
-                created_at, updated_at, archived_at, client_request_id, origin,
-                parent_thread_id, agent_parent_run_id, agent_path, agent_depth,
-                agent_role, agent_nickname
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                id, title, title_source, workspace_json, created_at, updated_at,
+                archived_at, client_request_id, origin, parent_thread_id,
+                agent_parent_run_id, agent_path, agent_depth, agent_role,
+                agent_nickname
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 thread["id"],
@@ -678,7 +667,6 @@ def apply_event(
                 # A title supplied at creation is a client placeholder: it may be
                 # replaced once the Thread's first Run generates a model title.
                 "provisional" if thread["title"] is not None else None,
-                thread["defaultBranchId"],
                 workspace_to_json(workspace_from_wire(thread["workspace"])),
                 thread["createdAt"],
                 thread["updatedAt"],
@@ -691,15 +679,6 @@ def apply_event(
                 agent.depth if agent is not None else None,
                 agent.role if agent is not None else None,
                 agent.nickname if agent is not None else None,
-            ),
-        )
-        connection.execute(
-            "INSERT INTO branches(id, thread_id, created_at, is_default) VALUES (?, ?, ?, ?)",
-            (
-                branch["id"],
-                branch["threadId"],
-                branch["createdAt"],
-                int(branch["isDefault"]),
             ),
         )
         if agent is None:
@@ -725,7 +704,6 @@ def apply_event(
         _require_event_scope(
             event,
             thread_id=thread["id"],
-            branch_id=thread["defaultBranchId"],
             turn_id=None,
             run_id=None,
             item_id=None,
@@ -808,7 +786,6 @@ def apply_event(
         _require_event_scope(
             event,
             thread_id=turn["threadId"],
-            branch_id=turn["branchId"],
             turn_id=turn["id"],
             run_id=run["id"],
             item_id=item["id"],
@@ -819,7 +796,6 @@ def apply_event(
         _require_equal("item run", item["runId"], run["id"])
         _require_equal("Frame User Item", run_config.user_item_id, item["id"])
         _require_equal("Frame Thread", run_config.thread_id, turn["threadId"])
-        _require_equal("Frame Branch", run_config.branch_id, turn["branchId"])
         _require_equal("Frame Turn", run_config.turn_id, turn["id"])
         _require_equal("Frame Run", run_config.run_id, run["id"])
         _require_equal("Frame Provider", run_config.provider_id, run["providerId"])
@@ -852,13 +828,12 @@ def apply_event(
         )
         connection.execute(
             """
-            INSERT INTO turns(id, thread_id, branch_id, ordinal, status, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO turns(id, thread_id, ordinal, status, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?)
             """,
             (
                 turn["id"],
                 turn["threadId"],
-                turn["branchId"],
                 turn["ordinal"],
                 turn["status"],
                 turn["createdAt"],
@@ -990,8 +965,7 @@ def apply_event(
             _require_event_scope(
                 event,
                 thread_id=event.thread_id,
-                branch_id=event.branch_id,
-                turn_id=event.turn_id,
+                        turn_id=event.turn_id,
                 run_id=event.run_id,
                 item_id=None,
             )
@@ -1047,7 +1021,6 @@ def apply_event(
         _require_event_scope(
             event,
             thread_id=event.thread_id,
-            branch_id=event.branch_id,
             turn_id=payload["turnId"],
             run_id=payload["runId"],
             item_id=None,
@@ -1088,7 +1061,7 @@ def apply_event(
             config = get_run_config(connection, str(event.run_id))
             expected_snapshot, _records = select_context_revision(
                 connection,
-                branch_id=str(event.branch_id),
+                thread_id=str(event.thread_id),
                 turn_id=str(event.turn_id),
                 run_id=str(event.run_id),
                 config=config,
@@ -1523,12 +1496,11 @@ def apply_event(
                 "targetTokens",
             },
         )
-        if event.run_id is None or event.thread_id is None or event.branch_id is None:
+        if event.run_id is None or event.thread_id is None:
             raise RuntimeError("context compaction event has incomplete scope")
         _require_event_scope(
             event,
             thread_id=event.thread_id,
-            branch_id=event.branch_id,
             turn_id=event.turn_id,
             run_id=event.run_id,
             item_id=None,
@@ -1567,7 +1539,7 @@ def apply_event(
         if revision.revision != revision_value:
             raise RuntimeError("context compaction event revision does not match payload")
         run = connection.execute(
-            """SELECT r.id, t.branch_id FROM runs r JOIN turns t ON t.id = r.turn_id
+            """SELECT r.id FROM runs r JOIN turns t ON t.id = r.turn_id
                WHERE r.id = ? AND r.turn_id = ?""",
             (event.run_id, event.turn_id),
         ).fetchone()
@@ -1576,10 +1548,10 @@ def apply_event(
         if len(dropped) != len(set(dropped)):
             raise RuntimeError("context compaction dropped Turns are not unique")
         dropped_rows = connection.execute(
-            "SELECT id FROM turns WHERE branch_id = ? AND id IN ({})".format(
+            "SELECT id FROM turns WHERE thread_id = ? AND id IN ({})".format(
                 ",".join("?" for _ in dropped) or "NULL"
             ),
-            (run["branch_id"], *dropped),
+            (event.thread_id, *dropped),
         ).fetchall()
         if {str(row["id"]) for row in dropped_rows} != set(dropped):
             raise RuntimeError("context compaction dropped Turn scope is invalid")
@@ -1668,7 +1640,6 @@ def _apply_file_change_event(connection: sqlite3.Connection, event: JournalEvent
     _require_event_scope(
         event,
         thread_id=str(row["thread_id"]),
-        branch_id=str(row["branch_id"]),
         turn_id=str(row["turn_id"]),
         run_id=str(row["run_id"]),
         item_id=str(row["id"]),
@@ -1731,14 +1702,12 @@ def insert_item(connection: sqlite3.Connection, item: dict[str, Any]) -> None:
 _THREAD_KEYS = {
     "id",
     "title",
-    "defaultBranchId",
     "workspace",
     "createdAt",
     "updatedAt",
     "archivedAt",
 }
-_BRANCH_KEYS = {"id", "threadId", "createdAt", "isDefault"}
-_TURN_KEYS = {"id", "threadId", "branchId", "ordinal", "status", "createdAt", "updatedAt"}
+_TURN_KEYS = {"id", "threadId", "ordinal", "status", "createdAt", "updatedAt"}
 _RUN_KEYS = {
     "id",
     "turnId",
@@ -1780,22 +1749,15 @@ def _require_thread_rename_source(value: object) -> str:
 
 
 def _validate_thread(thread: dict[str, Any]) -> None:
-    for key in ("id", "defaultBranchId", "createdAt", "updatedAt"):
+    for key in ("id", "createdAt", "updatedAt"):
         _require_string(f"Thread {key}", thread[key])
     _require_optional_string("Thread title", thread["title"])
     _require_optional_string("Thread archivedAt", thread["archivedAt"])
     workspace_from_wire(thread["workspace"])
 
 
-def _validate_branch(branch: dict[str, Any]) -> None:
-    for key in ("id", "threadId", "createdAt"):
-        _require_string(f"Branch {key}", branch[key])
-    if not isinstance(branch["isDefault"], bool):
-        raise RuntimeError("journal event Branch isDefault is invalid")
-
-
 def _validate_turn(turn: dict[str, Any]) -> None:
-    for key in ("id", "threadId", "branchId", "status", "createdAt", "updatedAt"):
+    for key in ("id", "threadId", "status", "createdAt", "updatedAt"):
         _require_string(f"Turn {key}", turn[key])
     _require_positive_integer("Turn ordinal", turn["ordinal"])
 
@@ -1878,7 +1840,7 @@ def _require_thread_lifecycle_transition(
 ) -> None:
     row = connection.execute(
         """
-        SELECT title, default_branch_id, workspace_json, created_at, archived_at
+        SELECT title, workspace_json, created_at, archived_at
         FROM threads WHERE id = ?
         """,
         (thread["id"],),
@@ -1886,12 +1848,10 @@ def _require_thread_lifecycle_transition(
     if row is None:
         raise RuntimeError("journal Thread lifecycle event has no existing Thread")
     immutable_expected = (
-        row["default_branch_id"],
         workspace_from_json(row["workspace_json"]),
         row["created_at"],
     )
     immutable_actual = (
-        thread["defaultBranchId"],
         workspace_from_wire(thread["workspace"]),
         thread["createdAt"],
     )
@@ -1910,14 +1870,14 @@ def _require_thread_lifecycle_transition(
 def _require_initial_thread_scope(connection: sqlite3.Connection, event: JournalEvent) -> None:
     row = connection.execute(
         """
-        SELECT b.thread_id
-        FROM branches b JOIN threads t ON t.id = b.thread_id
-        WHERE b.id = ? AND t.id = ?
+        SELECT t.id
+        FROM threads t
+        WHERE t.id = ?
         """,
-        (event.branch_id, event.thread_id),
+        (event.thread_id,),
     ).fetchone()
     if row is None:
-        raise RuntimeError("initial Turn scope does not match its Thread and Branch")
+        raise RuntimeError("initial Turn scope does not match its Thread")
 
 
 def _require_streaming_message(connection: sqlite3.Connection, event: JournalEvent) -> None:
@@ -2041,13 +2001,12 @@ def _require_event_scope(
     event: JournalEvent,
     *,
     thread_id: object,
-    branch_id: object,
     turn_id: object,
     run_id: object,
     item_id: object,
 ) -> None:
-    expected = (thread_id, branch_id, turn_id, run_id, item_id)
-    actual = (event.thread_id, event.branch_id, event.turn_id, event.run_id, event.item_id)
+    expected = (thread_id, turn_id, run_id, item_id)
+    actual = (event.thread_id, event.turn_id, event.run_id, event.item_id)
     if actual != expected:
         raise RuntimeError("journal event envelope does not match its payload")
 
@@ -2073,18 +2032,17 @@ def _require_item_scope(item: dict[str, Any], event: JournalEvent) -> None:
 def _require_existing_run_scope(connection: sqlite3.Connection, event: JournalEvent) -> None:
     row = connection.execute(
         """
-        SELECT t.thread_id, t.branch_id, r.turn_id
+        SELECT t.thread_id, r.turn_id
         FROM runs r JOIN turns t ON t.id = r.turn_id
         WHERE r.id = ?
         """,
         (event.run_id,),
     ).fetchone()
-    if row is None or (
-        row["thread_id"],
-        row["branch_id"],
-        row["turn_id"],
+    if row is None or (row["thread_id"], row["turn_id"], event.run_id) != (
+        event.thread_id,
+        event.turn_id,
         event.run_id,
-    ) != (event.thread_id, event.branch_id, event.turn_id, event.run_id):
+    ):
         raise RuntimeError("journal event scope does not match its Run")
 
 
@@ -2101,7 +2059,7 @@ def _require_one_update(cursor: sqlite3.Cursor, event_type: str) -> None:
 def item_location(connection: sqlite3.Connection, item_id: str) -> sqlite3.Row:
     row = connection.execute(
         """
-        SELECT i.turn_id, i.run_id, t.thread_id, t.branch_id
+        SELECT i.turn_id, i.run_id, t.thread_id
         FROM items i JOIN turns t ON t.id = i.turn_id
         WHERE i.id = ?
         """,
@@ -2117,7 +2075,7 @@ def item_row(connection: sqlite3.Connection, item_id: str) -> sqlite3.Row:
         """
         SELECT i.id, i.turn_id, i.run_id, i.ordinal, i.kind, i.role, i.status,
                i.content, i.created_at, i.updated_at, i.data_json,
-               t.thread_id, t.branch_id
+               t.thread_id
         FROM items i JOIN turns t ON t.id = i.turn_id
         WHERE i.id = ?
         """,

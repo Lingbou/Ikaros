@@ -72,7 +72,7 @@ def list_thread_page(
         if boundary is None:
             rows = connection.execute(
                 """
-                SELECT id, title, default_branch_id, workspace_json, created_at, updated_at,
+                SELECT id, title, workspace_json, created_at, updated_at,
                        archived_at
                 FROM threads
                 WHERE archived_at IS {archive_filter} AND origin = 'user'
@@ -84,7 +84,7 @@ def list_thread_page(
         else:
             rows = connection.execute(
                 """
-                SELECT id, title, default_branch_id, workspace_json, created_at, updated_at,
+                SELECT id, title, workspace_json, created_at, updated_at,
                        archived_at
                 FROM threads
                 WHERE archived_at IS {archive_filter} AND origin = 'user'
@@ -186,7 +186,6 @@ def _thread_from_row(row: sqlite3.Row) -> ThreadSummary:
     return ThreadSummary(
         id=str(row["id"]),
         title=row["title"],
-        default_branch_id=str(row["default_branch_id"]),
         workspace=workspace_from_json(row["workspace_json"]),
         created_at=str(row["created_at"]),
         updated_at=str(row["updated_at"]),

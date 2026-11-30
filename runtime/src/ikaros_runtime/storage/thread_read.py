@@ -41,7 +41,7 @@ def read_thread_slice(
     """Return a bounded slice of one Thread's settled Items.
 
     Without *item_id* the slice is anchored on the newest settled Item of the
-    Thread's default branch; an empty Thread returns an empty slice instead of
+    Thread; an empty Thread returns an empty slice instead of
     an error.  Unknown Thread IDs and Item IDs raise distinct errors so the
     model can recover without guessing.  The function never appends journal
     Events or changes the frozen context revision.
@@ -49,7 +49,7 @@ def read_thread_slice(
 
     thread = connection.execute(
         """
-        SELECT id, title, default_branch_id, updated_at, archived_at
+        SELECT id, title, updated_at, archived_at
         FROM threads
         WHERE id = ?
         """,
@@ -63,7 +63,6 @@ def read_thread_slice(
         target_item_id = _newest_settled_item_id(
             connection,
             thread_id=thread_id,
-            branch_id=str(thread["default_branch_id"]),
         )
     if target_item_id is None:
         return {
@@ -97,7 +96,6 @@ def _newest_settled_item_id(
     connection: sqlite3.Connection,
     *,
     thread_id: str,
-    branch_id: str,
 ) -> str | None:
     row = connection.execute(
         f"""
@@ -105,12 +103,12 @@ def _newest_settled_item_id(
         FROM items i
         JOIN turns t ON t.id = i.turn_id
         JOIN runs r ON r.id = i.run_id
-        WHERE t.thread_id = ? AND t.branch_id = ?
+        WHERE t.thread_id = ?
           AND {_SETTLED_ITEM_PREDICATE}
         ORDER BY t.ordinal DESC, r.created_at DESC, r.id DESC, i.ordinal DESC, i.id DESC
         LIMIT 1
         """,
-        (thread_id, branch_id),
+        (thread_id,),
     ).fetchone()
     return None if row is None else str(row["id"])
 

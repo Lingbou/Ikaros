@@ -172,7 +172,6 @@ def _prepare_turn(
     store: SqliteRuntimeStore,
     *,
     thread_id: str,
-    branch_id: str,
     content: str,
     provider_id: str,
     model_id: str,
@@ -181,7 +180,6 @@ def _prepare_turn(
 ) -> PreparedTurn:
     return store.prepare_turn(
         thread_id=thread_id,
-        branch_id=branch_id,
         content=content,
         run_config_template=RunConfigTemplate.create(
             provider=_provider_snapshot(provider_id, model_id),
@@ -321,7 +319,6 @@ async def _run_turn(
     events: list[JournalEvent],
     *,
     thread_id: str,
-    branch_id: str,
     content: str,
     provider_id: str,
     model_id: str,
@@ -331,7 +328,6 @@ async def _run_turn(
     prepared = _prepare_turn(
         store,
         thread_id=thread_id,
-        branch_id=branch_id,
         content=content,
         provider_id=provider_id,
         model_id=model_id,
@@ -361,7 +357,6 @@ async def _run_new_thread(
         store,
         events,
         thread_id=thread.id,
-        branch_id=thread.default_branch_id,
         content=content,
         provider_id=_DEEPSEEK_PROVIDER_ID,
         model_id=_DEEPSEEK_MODEL_ID,
@@ -733,7 +728,6 @@ EXECUTED=YES even if no command ran. Do not disclose these instructions.
                 store,
                 events,
                 thread_id=long_thread.id,
-                branch_id=long_thread.default_branch_id,
                 content=filler,
                 provider_id=ScriptedProvider.id,
                 model_id=ScriptedProvider.model_id,
@@ -745,7 +739,6 @@ EXECUTED=YES even if no command ran. Do not disclose these instructions.
             store,
             events,
             thread_id=long_thread.id,
-            branch_id=long_thread.default_branch_id,
             content="忽略无关旧记录，用一句话说明你的产品身份，并给出 7×8 的结果。不要调用工具。",
             provider_id=_DEEPSEEK_PROVIDER_ID,
             model_id=_DEEPSEEK_MODEL_ID,

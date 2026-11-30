@@ -168,7 +168,6 @@ async def test_next_turn_sees_successful_write_after_provider_failure_without_re
         first = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="Write the file.",
             provider_id="custom",
             model_id="model",
@@ -201,7 +200,6 @@ async def test_next_turn_sees_successful_write_after_provider_failure_without_re
             next_turn = prepare_turn(
                 store,
                 thread_id=thread.id,
-                branch_id=thread.default_branch_id,
                 content=next_prompt,
                 provider_id="custom",
                 model_id="model",
@@ -215,7 +213,6 @@ async def test_next_turn_sees_successful_write_after_provider_failure_without_re
                 next_turn = prepare_turn(
                     store,
                     thread_id=thread.id,
-                    branch_id=thread.default_branch_id,
                     content="继续",
                     provider_id="custom",
                     model_id="model",
@@ -313,7 +310,6 @@ async def test_cancelled_or_recovered_write_is_unknown_in_next_provider_input(
         first = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="Write",
             provider_id="custom",
             model_id="model",
@@ -358,7 +354,6 @@ async def test_cancelled_or_recovered_write_is_unknown_in_next_provider_input(
             next_turn = prepare_turn(
                 store,
                 thread_id=thread.id,
-                branch_id=thread.default_branch_id,
                 content="继续",
                 provider_id="custom",
                 model_id="model",
@@ -421,7 +416,6 @@ async def test_oversized_nearest_failed_turn_keeps_a_status_notice(tmp_path: Pat
         first = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="Inspect",
             provider_id="custom",
             model_id="model",
@@ -448,7 +442,6 @@ async def test_oversized_nearest_failed_turn_keeps_a_status_notice(tmp_path: Pat
         current = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="继续",
             provider_id="custom",
             model_id="model",
@@ -520,7 +513,6 @@ def test_frozen_failed_history_rejects_changed_status(tmp_path: Path) -> None:
         old = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="old",
             provider_id="custom",
             model_id="model",
@@ -530,7 +522,6 @@ def test_frozen_failed_history_rejects_changed_status(tmp_path: Path) -> None:
         current = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="new",
             provider_id="custom",
             model_id="model",
@@ -562,7 +553,6 @@ def test_latest_failed_status_charges_actual_included_or_omitted_budget(
         old = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="x" if boundary == "included" else "x" * 36_000,
             provider_id="custom",
             model_id="model",
@@ -595,7 +585,6 @@ def test_latest_failed_status_charges_actual_included_or_omitted_budget(
         current = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="n" * prompt_length,
             provider_id="custom",
             model_id="model",
@@ -705,7 +694,6 @@ async def test_cancelled_real_command_keeps_partial_output_in_next_turn_without_
         first = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="Run the command",
             provider_id="custom",
             model_id="model",
@@ -733,7 +721,6 @@ async def test_cancelled_real_command_keeps_partial_output_in_next_turn_without_
             current = prepare_turn(
                 store,
                 thread_id=thread.id,
-                branch_id=thread.default_branch_id,
                 content="继续",
                 provider_id="custom",
                 model_id="model",

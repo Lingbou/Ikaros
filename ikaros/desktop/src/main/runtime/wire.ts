@@ -166,7 +166,6 @@ export function parseRuntimeJournalEvent(value: unknown): RuntimeJournalEvent {
       "schemaVersion",
       "type",
       "threadId",
-      "branchId",
       "turnId",
       "runId",
       "itemId",
@@ -186,7 +185,6 @@ export function parseRuntimeJournalEvent(value: unknown): RuntimeJournalEvent {
     typeof value.type !== "string" ||
     value.type.length === 0 ||
     !isNullableString(value.threadId) ||
-    !isNullableString(value.branchId) ||
     !isNullableString(value.turnId) ||
     !isNullableString(value.runId) ||
     !isNullableString(value.itemId) ||
@@ -215,7 +213,6 @@ export function parseRuntimeJournalEvent(value: unknown): RuntimeJournalEvent {
     schemaVersion: value.schemaVersion as typeof RUNTIME_JOURNAL_EVENT_SCHEMA_VERSION,
     type: value.type as RuntimeJournalEventType,
     threadId: value.threadId,
-    branchId: value.branchId,
     turnId: value.turnId,
     runId: value.runId,
     itemId: value.itemId,

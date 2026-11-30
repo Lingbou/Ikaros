@@ -15,12 +15,12 @@ from .projections import workspace_from_json
 TURN_HISTORY_DEFAULT_LIMIT = 50
 TURN_HISTORY_MAX_LIMIT = 100
 
-_CURSOR_VERSION = 1
+_CURSOR_VERSION = 2
 _MAX_CURSOR_LENGTH = 2048
 _MAX_RECORD_ID_LENGTH = 200
 _MAX_SQL_PARAMETERS = 500
 _INVALID_CURSOR_MESSAGE = "turn.list cursor is invalid"
-_TURN_HISTORY_CURSOR_KEYS = {"v", "threadId", "branchId", "ordinal"}
+_TURN_HISTORY_CURSOR_KEYS = {"v", "threadId", "ordinal"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,7 +38,6 @@ class ThreadMetadata:
 @dataclass(frozen=True, slots=True)
 class TurnHistoryCursor:
     thread_id: str
-    branch_id: str
     ordinal: int
 
 
@@ -110,7 +109,6 @@ class ItemHistoryRecord:
 class TurnHistoryRecord:
     id: str
     thread_id: str
-    branch_id: str
     ordinal: int
     status: str
     created_at: str
@@ -122,7 +120,6 @@ class TurnHistoryRecord:
         return {
             "id": self.id,
             "threadId": self.thread_id,
-            "branchId": self.branch_id,
             "ordinal": self.ordinal,
             "status": self.status,
             "createdAt": self.created_at,
@@ -159,7 +156,7 @@ def get_thread_metadata(
         snapshot_seq = latest_sequence(connection)
         row = connection.execute(
             """
-            SELECT id, title, default_branch_id, workspace_json, created_at, updated_at,
+            SELECT id, title, workspace_json, created_at, updated_at,
                    archived_at
             FROM threads
             WHERE id = ?
@@ -179,7 +176,6 @@ def list_turn_history_page(
     connection: sqlite3.Connection,
     *,
     thread_id: str,
-    branch_id: str,
     cursor: str | None,
     limit: int,
 ) -> TurnHistoryPage:
@@ -188,7 +184,7 @@ def list_turn_history_page(
     if limit < 1 or limit > TURN_HISTORY_MAX_LIMIT:
         raise ValueError(f"turn.list limit must be between 1 and {TURN_HISTORY_MAX_LIMIT}")
     boundary = (
-        decode_turn_history_cursor(cursor, thread_id=thread_id, branch_id=branch_id)
+        decode_turn_history_cursor(cursor, thread_id=thread_id)
         if cursor is not None
         else None
     )
@@ -196,17 +192,13 @@ def list_turn_history_page(
     _require_idle_connection(connection)
     connection.execute("BEGIN")
     try:
-        owner = connection.execute(
-            "SELECT 1 FROM branches WHERE id = ? AND thread_id = ?",
-            (branch_id, thread_id),
-        ).fetchone()
+        owner = connection.execute("SELECT 1 FROM threads WHERE id = ?", (thread_id,)).fetchone()
         if owner is None:
-            raise LookupError("thread or branch was not found")
+            raise LookupError("thread was not found")
         snapshot_seq = latest_sequence(connection)
         rows = _turn_rows(
             connection,
             thread_id=thread_id,
-            branch_id=branch_id,
             boundary=boundary,
             limit=limit,
         )
@@ -237,7 +229,6 @@ def list_turn_history_page(
         next_cursor = encode_turn_history_cursor(
             TurnHistoryCursor(
                 thread_id=thread_id,
-                branch_id=branch_id,
                 ordinal=int(last_row["ordinal"]),
             )
         )
@@ -255,7 +246,6 @@ def encode_turn_history_cursor(cursor: TurnHistoryCursor) -> str:
         {
             "v": _CURSOR_VERSION,
             "threadId": cursor.thread_id,
-            "branchId": cursor.branch_id,
             "ordinal": cursor.ordinal,
         }
     )
@@ -265,18 +255,16 @@ def decode_turn_history_cursor(
     value: str,
     *,
     thread_id: str,
-    branch_id: str,
 ) -> TurnHistoryCursor:
     def _parse(payload: dict[str, Any]) -> TurnHistoryCursor:
         return TurnHistoryCursor(
             thread_id=payload["threadId"],
-            branch_id=payload["branchId"],
             ordinal=payload["ordinal"],
         )
 
     def _validate(cursor: TurnHistoryCursor) -> None:
         _validate_cursor(cursor)
-        if cursor.thread_id != thread_id or cursor.branch_id != branch_id:
+        if cursor.thread_id != thread_id:
             raise ValueError(_INVALID_CURSOR_MESSAGE)
 
     return decode_cursor(
@@ -295,33 +283,31 @@ def _turn_rows(
     connection: sqlite3.Connection,
     *,
     thread_id: str,
-    branch_id: str,
     boundary: TurnHistoryCursor | None,
     limit: int,
 ) -> list[sqlite3.Row]:
     if boundary is None:
         return connection.execute(
             """
-            SELECT id, thread_id, branch_id, ordinal, status, created_at, updated_at
+            SELECT id, thread_id, ordinal, status, created_at, updated_at
             FROM turns
-            WHERE thread_id = ? AND branch_id = ?
+            WHERE thread_id = ?
             ORDER BY ordinal DESC
             LIMIT ?
             """,
-            (thread_id, branch_id, limit + 1),
+            (thread_id, limit + 1),
         ).fetchall()
     return connection.execute(
         """
-        SELECT id, thread_id, branch_id, ordinal, status, created_at, updated_at
+        SELECT id, thread_id, ordinal, status, created_at, updated_at
         FROM turns
-        WHERE thread_id = ? AND branch_id = ?
+        WHERE thread_id = ?
           AND ordinal < ?
         ORDER BY ordinal DESC
         LIMIT ?
         """,
         (
             thread_id,
-            branch_id,
             boundary.ordinal,
             limit + 1,
         ),
@@ -431,7 +417,6 @@ def _turn_from_row(
     return TurnHistoryRecord(
         id=str(row["id"]),
         thread_id=str(row["thread_id"]),
-        branch_id=str(row["branch_id"]),
         ordinal=int(row["ordinal"]),
         status=str(row["status"]),
         created_at=str(row["created_at"]),
@@ -445,7 +430,6 @@ def _thread_from_row(row: sqlite3.Row) -> ThreadSummary:
     return ThreadSummary(
         id=str(row["id"]),
         title=row["title"],
-        default_branch_id=str(row["default_branch_id"]),
         workspace=workspace_from_json(row["workspace_json"]),
         created_at=str(row["created_at"]),
         updated_at=str(row["updated_at"]),
@@ -462,7 +446,6 @@ def _json_object(value: str | bytes | bytearray) -> JsonObject:
 
 def _validate_cursor(cursor: TurnHistoryCursor) -> None:
     _validate_record_id(cursor.thread_id)
-    _validate_record_id(cursor.branch_id)
     if isinstance(cursor.ordinal, bool) or not isinstance(cursor.ordinal, int):
         raise ValueError(_INVALID_CURSOR_MESSAGE)
     if cursor.ordinal < 1 or cursor.ordinal > 2**63 - 1:

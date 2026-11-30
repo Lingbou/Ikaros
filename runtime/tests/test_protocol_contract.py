@@ -181,7 +181,6 @@ def test_golden_trace_notifications_rebuild_the_production_projections(
                 store._append_event(
                     event_type=cast(str, event["type"]),
                     thread_id=cast(str | None, event["threadId"]),
-                    branch_id=cast(str | None, event["branchId"]),
                     turn_id=cast(str | None, event["turnId"]),
                     run_id=cast(str | None, event["runId"]),
                     item_id=cast(str | None, event["itemId"]),
@@ -204,8 +203,8 @@ def test_golden_trace_notifications_rebuild_the_production_projections(
 
 
 def test_protocol_registries_are_unique_and_do_not_use_display_tool_ids() -> None:
-    assert PROTOCOL_VERSION == 19
-    assert JOURNAL_EVENT_SCHEMA_VERSION == 16
+    assert PROTOCOL_VERSION == 20
+    assert JOURNAL_EVENT_SCHEMA_VERSION == 17
     assert protocol_manifest()["attachments"] == {
         "kinds": list(ATTACHMENT_KINDS),
         "imageMimeTypes": list(ATTACHMENT_IMAGE_MIME_TYPES),

@@ -95,7 +95,6 @@ function runtimeEvent(type: RuntimeJournalEvent["type"]): RuntimeJournalEvent {
     schemaVersion: RUNTIME_JOURNAL_EVENT_SCHEMA_VERSION,
     type,
     threadId: "thread-usage",
-    branchId: "branch-usage",
     turnId: "turn-usage",
     runId: "run-usage",
     itemId: null,

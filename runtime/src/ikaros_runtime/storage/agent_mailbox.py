@@ -182,7 +182,7 @@ def find_turn_request(
 
     row = connection.execute(
         """
-        SELECT r.id AS run_id, r.turn_id, t.thread_id, t.branch_id, i.data_json
+        SELECT r.id AS run_id, r.turn_id, t.thread_id, i.data_json
         FROM runs r
         JOIN turns t ON t.id = r.turn_id
         JOIN items i ON i.run_id = r.id AND i.ordinal = 1
@@ -200,7 +200,6 @@ def find_turn_request(
             turn_id=str(row["turn_id"]),
             run_id=str(row["run_id"]),
             thread_id=str(row["thread_id"]),
-            branch_id=str(row["branch_id"]),
             initial_events=(),
             newly_created=False,
         ),

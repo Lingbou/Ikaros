@@ -112,7 +112,6 @@ def _prepare_search_run(
     prepared = prepare_turn(
         environment.store,
         thread_id=thread.id,
-        branch_id=thread.default_branch_id,
         content="Exercise the Memory tool.",
         provider_id="scripted",
         model_id="scripted-v1",

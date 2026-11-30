@@ -25,7 +25,6 @@ export interface LoadedRuntimeTurnHistory {
 
 export interface OlderRuntimeTurnPageRequest {
   threadId: string;
-  branchId: string;
   cursor: string;
   previousSnapshotSeq: number;
   existingTurnIds: ReadonlySet<string>;
@@ -42,7 +41,6 @@ export interface LoadedOlderRuntimeTurnPage {
 function validateTurnPageScope(
   turns: readonly RuntimeTurnHistory[],
   threadId: string,
-  branchId: string,
   existingTurnIds: ReadonlySet<string> = new Set(),
   existingOrdinals: ReadonlySet<number> = new Set(),
 ): void {
@@ -51,7 +49,7 @@ function validateTurnPageScope(
   const oldestLoadedOrdinal =
     existingOrdinals.size === 0 ? null : Math.min(...existingOrdinals);
   for (const turn of turns) {
-    if (turn.threadId !== threadId || turn.branchId !== branchId) {
+    if (turn.threadId !== threadId) {
       throw new Error("Runtime Thread history escaped its requested scope.");
     }
     if (
@@ -77,13 +75,12 @@ export async function loadRuntimeThreadHistory(
   const metadata = await reader.getThread(threadId);
   const page = await reader.listTurns({
     threadId,
-    branchId: metadata.thread.defaultBranchId,
     limit: TURN_HISTORY_PAGE_LIMIT,
   });
   if (page.snapshotSeq < metadata.snapshotSeq) {
     throw new Error("Runtime Thread history watermark moved backwards.");
   }
-  validateTurnPageScope(page.turns, threadId, metadata.thread.defaultBranchId);
+  validateTurnPageScope(page.turns, threadId);
   return {
     thread: metadata.thread,
     turns: page.turns.map((turn) => ({ turn, snapshotSeq: page.snapshotSeq })),
@@ -101,7 +98,6 @@ export async function loadOlderRuntimeTurnPage(
 ): Promise<LoadedOlderRuntimeTurnPage> {
   const page = await reader.listTurns({
     threadId: request.threadId,
-    branchId: request.branchId,
     cursor: request.cursor,
     limit: TURN_HISTORY_PAGE_LIMIT,
   });
@@ -111,7 +107,6 @@ export async function loadOlderRuntimeTurnPage(
   validateTurnPageScope(
     page.turns,
     request.threadId,
-    request.branchId,
     request.existingTurnIds,
     request.existingOrdinals,
   );

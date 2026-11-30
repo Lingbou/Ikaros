@@ -62,7 +62,6 @@ def test_fresh_database_creates_one_canonical_schema(tmp_path: Path) -> None:
         assert {
             "events",
             "threads",
-            "branches",
             "turns",
             "runs",
             "run_configs",
@@ -169,7 +168,6 @@ def test_fresh_database_creates_one_canonical_schema(tmp_path: Path) -> None:
             "threads_agent_parent_run_idx",
             "threads_active_catalog_order_idx",
             "threads_archived_catalog_order_idx",
-            "branches_default_thread_idx",
             "runs_client_request_id_idx",
             "runs_turn_history_idx",
             "items_turn_context_idx",

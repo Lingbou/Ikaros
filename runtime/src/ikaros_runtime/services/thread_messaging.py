@@ -153,7 +153,7 @@ class ThreadMessagingService:
         cancellation: CancellationToken,
     ) -> JsonObject:
         self._assert_request_safe((thread_id, content, request_id))
-        thread = self._target_thread(thread_id)
+        self._target_thread(thread_id)
         try:
             parent_config = self._store.get_run_config(parent_run_id)
         except (LookupError, RuntimeError) as error:
@@ -163,7 +163,6 @@ class ThreadMessagingService:
         try:
             existing = self._store.find_turn_by_client_request_id(
                 thread_id=thread_id,
-                branch_id=thread.default_branch_id,
                 content=message,
                 provider_id=parent_config.provider_id,
                 model_id=parent_config.model_id,
@@ -191,7 +190,6 @@ class ThreadMessagingService:
         try:
             prepared = self._store.prepare_turn(
                 thread_id=thread_id,
-                branch_id=thread.default_branch_id,
                 content=message,
                 run_config_template=parent_config.template,
                 client_request_id=client_request_id,

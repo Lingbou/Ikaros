@@ -271,7 +271,7 @@ describe("preload Runtime bridge", () => {
     await import("./index");
 
     const runtime = electron.exposedApi()?.runtime;
-    const params = { threadId: "thread-1", branchId: "branch-1", limit: 50 };
+    const params = { threadId: "thread-1", limit: 50 };
     await expect(runtime?.getThread("thread-1")).resolves.toEqual(metadata);
     await expect(runtime?.getAgentTree("thread-1")).resolves.toEqual(tree);
     await expect(runtime?.listTurns(params)).resolves.toEqual(history);

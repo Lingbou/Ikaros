@@ -13,7 +13,6 @@ function rootThread() {
   return {
     id: "thread_root",
     title: "Root task",
-    defaultBranchId: "branch_root",
     workspace: null,
     createdAt: "2026-11-30T00:00:00.000Z",
     updatedAt: "2026-11-30T00:00:01.000Z",

@@ -480,7 +480,6 @@ def _journal_event(seq: int) -> JournalEvent:
         schema_version=JOURNAL_EVENT_SCHEMA_VERSION,
         type="test.event",
         thread_id=None,
-        branch_id=None,
         turn_id=None,
         run_id=None,
         item_id=None,
@@ -1260,7 +1259,6 @@ async def test_memory_rpc_provenance_correction_forget_and_reset_replay(
             "turn.start",
             {
                 "threadId": thread["id"],
-                "branchId": thread["defaultBranchId"],
                 "content": "Remember this exact Session Item.",
                 "providerId": "scripted",
                 "modelId": "scripted-v1",
@@ -1275,7 +1273,6 @@ async def test_memory_rpc_provenance_correction_forget_and_reset_replay(
             "turn.list",
             {
                 "threadId": thread["id"],
-                "branchId": thread["defaultBranchId"],
                 "limit": 10,
             },
         )
@@ -2063,7 +2060,6 @@ async def test_protocol_constant_shaped_credentials_do_not_block_turn_events(
             "turn.start",
             {
                 "threadId": thread["id"],
-                "branchId": thread["defaultBranchId"],
                 "content": "ZZZ",
                 "providerId": "scripted",
                 "modelId": "scripted-v1",
@@ -2245,7 +2241,6 @@ async def test_credentials_cannot_reenter_public_fields_or_conversation_events(
             "turn.start",
             {
                 "threadId": safe_thread["id"],
-                "branchId": safe_thread["defaultBranchId"],
                 "content": f"Do not persist {header_secret}",
                 "providerId": "credential-safe",
                 "modelId": "safe-model",
@@ -2424,7 +2419,6 @@ async def test_completed_run_refines_memory_through_the_protocol(
             "turn.start",
             {
                 "threadId": thread["id"],
-                "branchId": thread["defaultBranchId"],
                 "content": "remember that the fake provider is deterministic",
                 "providerId": "fake",
                 "modelId": "fake-model",
@@ -2524,7 +2518,6 @@ async def test_completed_run_generates_a_thread_title_through_the_protocol(
             "turn.start",
             {
                 "threadId": thread["id"],
-                "branchId": thread["defaultBranchId"],
                 "content": "explain the scheduler",
                 "providerId": "fake",
                 "modelId": "fake-model",
@@ -2597,7 +2590,6 @@ async def test_openai_compatible_fake_endpoint_runs_multiturn_and_process_tool(
             "turn.start",
             {
                 "threadId": thread["id"],
-                "branchId": thread["defaultBranchId"],
                 "content": "first turn",
                 "providerId": "fake",
                 "modelId": "fake-model",
@@ -2618,7 +2610,6 @@ async def test_openai_compatible_fake_endpoint_runs_multiturn_and_process_tool(
             "turn.start",
             {
                 "threadId": thread["id"],
-                "branchId": thread["defaultBranchId"],
                 "content": "second turn",
                 "providerId": "fake",
                 "modelId": "fake-model",
@@ -2634,7 +2625,6 @@ async def test_openai_compatible_fake_endpoint_runs_multiturn_and_process_tool(
             "turn.start",
             {
                 "threadId": thread["id"],
-                "branchId": thread["defaultBranchId"],
                 "content": "run a tool",
                 "providerId": "fake",
                 "modelId": "fake-model",
@@ -2723,7 +2713,6 @@ async def test_openai_fake_endpoint_usage_reaches_journal_and_usage_read(
             "turn.start",
             {
                 "threadId": thread["id"],
-                "branchId": thread["defaultBranchId"],
                 "content": "record exact usage",
                 "providerId": "usage-fake",
                 "modelId": "usage-model",
@@ -2824,7 +2813,6 @@ async def test_openai_fake_endpoint_runs_the_production_file_tool_chain(
             "turn.start",
             {
                 "threadId": thread["id"],
-                "branchId": thread["defaultBranchId"],
                 "content": "update and verify the workspace file",
                 "providerId": "file-tools-fake",
                 "modelId": "fake-model",
@@ -3035,7 +3023,6 @@ async def test_invalid_provider_tool_numbers_fail_before_agent_or_sqlite(
             "turn.start",
             {
                 "threadId": thread["id"],
-                "branchId": thread["defaultBranchId"],
                 "content": "try invalid arguments",
                 "providerId": "non-finite",
                 "modelId": "non-finite-model",
@@ -3112,7 +3099,6 @@ async def test_process_tool_cannot_publish_or_persist_provider_credentials(
             "turn.start",
             {
                 "threadId": thread["id"],
-                "branchId": thread["defaultBranchId"],
                 "content": "read protected config",
                 "providerId": "protected-tool",
                 "modelId": "fake-model",
@@ -3239,7 +3225,6 @@ async def test_agent_boundary_blocks_split_credentials_from_another_provider(
             "turn.start",
             {
                 "threadId": thread["id"],
-                "branchId": thread["defaultBranchId"],
                 "content": "echo a protected value",
                 "providerId": "split-echo",
                 "modelId": "fake-model",
@@ -3319,7 +3304,6 @@ async def test_active_run_blocks_cross_provider_credential_changes(
             "turn.start",
             {
                 "threadId": thread["id"],
-                "branchId": thread["defaultBranchId"],
                 "content": "wait before echoing",
                 "providerId": "delayed-echo",
                 "modelId": "fake-model",
@@ -3410,7 +3394,6 @@ def test_active_run_blocks_provider_mutation(tmp_path: Path) -> None:
     prepared = prepare_turn(
         store,
         thread_id=thread.id,
-        branch_id=thread.default_branch_id,
         content="hold configuration",
         provider_id="local",
         model_id="model",
@@ -3478,7 +3461,6 @@ def test_idempotent_turn_retry_survives_provider_removal(tmp_path: Path) -> None
     prepared = prepare_turn(
         store,
         thread_id=thread.id,
-        branch_id=thread.default_branch_id,
         content="stable content",
         provider_id="local",
         model_id="model",
@@ -3494,7 +3476,6 @@ def test_idempotent_turn_retry_survives_provider_removal(tmp_path: Path) -> None
     )
     params: dict[str, object] = {
         "threadId": thread.id,
-        "branchId": thread.default_branch_id,
         "content": "stable content",
         "providerId": "local",
         "modelId": "model",
@@ -3509,7 +3490,6 @@ def test_idempotent_turn_retry_survives_provider_removal(tmp_path: Path) -> None
             "turnId": prepared.turn_id,
             "runId": prepared.run_id,
             "threadId": thread.id,
-            "branchId": thread.default_branch_id,
         }
         assert repeated.events_after_ack == ()
         assert repeated.run_after_ack is None
@@ -3616,7 +3596,6 @@ def test_queued_run_config_preserves_exact_user_content_across_restart_and_rebui
     outcome = service.start_turn(
         {
             "threadId": thread.id,
-            "branchId": thread.default_branch_id,
             "content": content,
             "providerId": "scripted",
             "modelId": "scripted-v1",
@@ -3705,7 +3684,6 @@ async def test_startup_credential_conflict_fails_before_recovery_mutates_state(
     prepared = prepare_turn(
         store,
         thread_id=thread.id,
-        branch_id=thread.default_branch_id,
         content="running before rejected startup",
         provider_id="scripted",
         model_id="scripted-v1",
@@ -3766,7 +3744,6 @@ async def test_memory_credential_conflict_fails_before_recovery_mutates_state(
     prepared = prepare_turn(
         store,
         thread_id=thread.id,
-        branch_id=thread.default_branch_id,
         content="running before Memory conflict",
         provider_id="scripted",
         model_id="scripted-v1",
@@ -3833,7 +3810,6 @@ async def test_incompatible_memory_schema_fails_before_recovery_and_is_not_rewri
     prepared = prepare_turn(
         store,
         thread_id=thread.id,
-        branch_id=thread.default_branch_id,
         content="running before rejected Memory schema",
         provider_id="scripted",
         model_id="scripted-v1",
@@ -3898,7 +3874,6 @@ async def test_missing_identity_fails_before_recovery_mutates_state(
     prepared = prepare_turn(
         store,
         thread_id=thread.id,
-        branch_id=thread.default_branch_id,
         content="running before missing identity",
         provider_id="scripted",
         model_id="scripted-v1",
@@ -4057,7 +4032,6 @@ async def test_accepted_turn_runs_even_when_the_ack_connection_disconnects(
                 "method": "turn.start",
                 "params": {
                     "threadId": thread.id,
-                    "branchId": thread.default_branch_id,
                     "content": "continue after disconnect",
                     "providerId": "scripted",
                     "modelId": "scripted-v1",
@@ -4110,7 +4084,6 @@ async def test_accepted_cancel_runs_even_when_the_ack_connection_disconnects(
     started = kernel.turns.start_turn(
         {
             "threadId": thread.id,
-            "branchId": thread.default_branch_id,
             "content": "x" * 4000,
             "providerId": "scripted",
             "modelId": "scripted-v1",
@@ -4188,7 +4161,6 @@ async def test_cancel_between_turn_prepare_and_activation_prevents_execution(
         started = kernel.turns.start_turn(
             {
                 "threadId": thread.id,
-                "branchId": thread.default_branch_id,
                 "content": "must never reach the provider",
                 "providerId": "scripted",
                 "modelId": "scripted-v1",
@@ -4256,7 +4228,6 @@ async def test_reverse_ack_order_preserves_persisted_turn_execution_order(
                 "method": "turn.start",
                 "params": {
                     "threadId": thread.id,
-                    "branchId": thread.default_branch_id,
                     "content": "alpha",
                     "providerId": "scripted",
                     "modelId": "scripted-v1",
@@ -4279,7 +4250,6 @@ async def test_reverse_ack_order_preserves_persisted_turn_execution_order(
                 "method": "turn.start",
                 "params": {
                     "threadId": thread.id,
-                    "branchId": thread.default_branch_id,
                     "content": "beta",
                     "providerId": "scripted",
                     "modelId": "scripted-v1",
@@ -4389,7 +4359,6 @@ async def test_natural_completion_can_win_after_cancel_is_accepted(
         started = kernel.turns.start_turn(
             {
                 "threadId": thread.id,
-                "branchId": thread.default_branch_id,
                 "content": "completion-wins-" + ("x" * 1000),
                 "providerId": "scripted",
                 "modelId": "scripted-v1",
@@ -4485,11 +4454,9 @@ async def test_thread_and_event_journal_survive_runtime_restart(tmp_path: Path) 
         managed_root = Path(os.environ["IKAROS_WORKSPACES_ROOT"])
         assert Path(workspace["rootUri"]).is_relative_to(managed_root)
         assert _is_directory(Path(workspace["rootUri"]))
-        assert thread["defaultBranchId"].startswith("branch_")
         assert event["seq"] == 1
         assert event["type"] == "thread.created"
         assert event["threadId"] == thread["id"]
-        assert event["branchId"] == thread["defaultBranchId"]
 
         replayed = await _rpc(first, 4, "event.replay", {"afterSeq": 0})
         assert replayed["result"] == {
@@ -4772,13 +4739,12 @@ async def test_thread_list_defaults_to_fifty_and_returns_next_page(tmp_path: Pat
         ("thread.unarchive", {"threadId": ""}),
         ("turn.list", {}),
         ("turn.list", {"threadId": "thread"}),
-        ("turn.list", {"threadId": "thread", "branchId": ""}),
-        ("turn.list", {"threadId": "thread", "branchId": "branch", "cursor": None}),
-        ("turn.list", {"threadId": "thread", "branchId": "branch", "limit": True}),
-        ("turn.list", {"threadId": "thread", "branchId": "branch", "limit": 101}),
+        ("turn.list", {"threadId": "thread", "cursor": None}),
+        ("turn.list", {"threadId": "thread", "limit": True}),
+        ("turn.list", {"threadId": "thread", "limit": 101}),
         (
             "turn.list",
-            {"threadId": "thread", "branchId": "branch", "unsupported": True},
+            {"threadId": "thread", "unsupported": True},
         ),
     ],
 )
@@ -4899,7 +4865,6 @@ async def test_client_request_ids_make_mutating_commands_exactly_once(tmp_path: 
 
         start_params = {
             "threadId": thread["id"],
-            "branchId": thread["defaultBranchId"],
             "content": "execute exactly once",
             "providerId": "scripted",
             "modelId": "scripted-v1",
@@ -5048,7 +5013,6 @@ async def test_scripted_provider_streams_two_contextual_turns_and_settles_once(
             "turn.start",
             {
                 "threadId": thread["id"],
-                "branchId": thread["defaultBranchId"],
                 "content": "alpha",
                 "providerId": "scripted",
                 "modelId": "scripted-v1",
@@ -5092,7 +5056,6 @@ async def test_scripted_provider_streams_two_contextual_turns_and_settles_once(
             "turn.start",
             {
                 "threadId": thread["id"],
-                "branchId": thread["defaultBranchId"],
                 "content": "beta",
                 "providerId": "scripted",
                 "modelId": "scripted-v1",
@@ -5135,7 +5098,6 @@ async def test_thread_get_and_turn_list_read_the_complete_runtime_history(
             "turn.start",
             {
                 "threadId": thread["id"],
-                "branchId": thread["defaultBranchId"],
                 "content": "remember this turn",
                 "providerId": "scripted",
                 "modelId": "scripted-v1",
@@ -5164,7 +5126,6 @@ async def test_thread_get_and_turn_list_read_the_complete_runtime_history(
             "turn.list",
             {
                 "threadId": thread["id"],
-                "branchId": thread["defaultBranchId"],
                 "limit": 10,
             },
             [],
@@ -5180,9 +5141,9 @@ async def test_thread_get_and_turn_list_read_the_complete_runtime_history(
         metadata_thread = metadata["result"]["thread"]
         assert {
             key: metadata_thread[key]
-            for key in ("id", "title", "defaultBranchId", "workspace", "createdAt")
+            for key in ("id", "title", "workspace", "createdAt")
         } == {
-            key: thread[key] for key in ("id", "title", "defaultBranchId", "workspace", "createdAt")
+            key: thread[key] for key in ("id", "title", "workspace", "createdAt")
         }
         assert metadata_thread["updatedAt"] >= thread["updatedAt"]
         assert metadata["result"]["snapshotSeq"] == before["result"]["latestSeq"]
@@ -5201,14 +5162,14 @@ async def test_thread_get_and_turn_list_read_the_complete_runtime_history(
         assert after["result"]["latestSeq"] == before["result"]["latestSeq"]
         assert after["result"]["events"] == before["result"]["events"]
 
-        missing_branch = await _rpc(
+        missing_thread = await _rpc(
             connection,
             8,
             "turn.list",
-            {"threadId": thread["id"], "branchId": "branch_missing"},
+            {"threadId": "thread_missing"},
             [],
         )
-        assert missing_branch["error"]["code"] == -32602
+        assert missing_thread["error"]["code"] == -32602
         await _shutdown(connection, process, 9)
     finally:
         await _stop_failed_process(process)
@@ -5236,7 +5197,6 @@ async def test_scripted_provider_runs_a_real_command_and_continues_the_conversat
             "turn.start",
             {
                 "threadId": thread["id"],
-                "branchId": thread["defaultBranchId"],
                 "content": prompt,
                 "providerId": "scripted",
                 "modelId": "scripted-v1",
@@ -5303,7 +5263,6 @@ async def test_scripted_provider_runs_a_real_command_and_continues_the_conversat
             "turn.start",
             {
                 "threadId": thread["id"],
-                "branchId": thread["defaultBranchId"],
                 "content": "what happened",
                 "providerId": "scripted",
                 "modelId": "scripted-v1",
@@ -5373,7 +5332,6 @@ async def test_skill_vertical_slice_reads_instructions_runs_script_and_persists_
             "turn.start",
             {
                 "threadId": thread["id"],
-                "branchId": thread["defaultBranchId"],
                 "content": "/skill.run demo",
                 "providerId": "scripted",
                 "modelId": "scripted-v1",
@@ -5403,7 +5361,6 @@ async def test_skill_vertical_slice_reads_instructions_runs_script_and_persists_
             "turn.list",
             {
                 "threadId": thread["id"],
-                "branchId": thread["defaultBranchId"],
                 "limit": 10,
             },
         )
@@ -5454,7 +5411,6 @@ async def test_cancelling_process_wait_preserves_partial_output_and_clears_runni
             "turn.start",
             {
                 "threadId": thread["id"],
-                "branchId": thread["defaultBranchId"],
                 "content": f"/process.run {command}",
                 "providerId": "scripted",
                 "modelId": "scripted-v1",
@@ -5567,7 +5523,6 @@ async def test_queued_turns_stream_events_in_seq_order_and_run_serially(tmp_path
             "turn.start",
             {
                 "threadId": thread["id"],
-                "branchId": thread["defaultBranchId"],
                 "content": first_content,
                 "providerId": "scripted",
                 "modelId": "scripted-v1",
@@ -5580,7 +5535,6 @@ async def test_queued_turns_stream_events_in_seq_order_and_run_serially(tmp_path
             "turn.start",
             {
                 "threadId": thread["id"],
-                "branchId": thread["defaultBranchId"],
                 "content": "beta",
                 "providerId": "scripted",
                 "modelId": "scripted-v1",
@@ -5648,7 +5602,6 @@ async def test_jsonrpc_cancel_queued_run_never_executes_provider_and_replays_onc
             "turn.start",
             {
                 "threadId": thread["id"],
-                "branchId": thread["defaultBranchId"],
                 "content": "hold-active-" + ("x" * 4000),
                 "providerId": "scripted",
                 "modelId": "scripted-v1",
@@ -5670,7 +5623,6 @@ async def test_jsonrpc_cancel_queued_run_never_executes_provider_and_replays_onc
             "turn.start",
             {
                 "threadId": thread["id"],
-                "branchId": thread["defaultBranchId"],
                 "content": "queued-provider-must-not-run",
                 "providerId": "scripted",
                 "modelId": "scripted-v1",
@@ -5741,7 +5693,6 @@ async def test_runtime_shutdown_settles_active_and_queued_runs_without_recovery(
             "turn.start",
             {
                 "threadId": thread["id"],
-                "branchId": thread["defaultBranchId"],
                 "content": "shutdown-active-" + ("x" * 4000),
                 "providerId": "scripted",
                 "modelId": "scripted-v1",
@@ -5763,7 +5714,6 @@ async def test_runtime_shutdown_settles_active_and_queued_runs_without_recovery(
             "turn.start",
             {
                 "threadId": thread["id"],
-                "branchId": thread["defaultBranchId"],
                 "content": "shutdown-queued",
                 "providerId": "scripted",
                 "modelId": "scripted-v1",
@@ -5836,7 +5786,6 @@ async def test_run_cancel_ack_precedes_canonical_cancelled_events(tmp_path: Path
             "turn.start",
             {
                 "threadId": thread["id"],
-                "branchId": thread["defaultBranchId"],
                 "content": "cancel-" + ("x" * 5000),
                 "providerId": "scripted",
                 "modelId": "scripted-v1",
@@ -5914,7 +5863,6 @@ async def test_websocket_disconnect_does_not_cancel_run_and_replay_has_no_gaps(
             "turn.start",
             {
                 "threadId": thread["id"],
-                "branchId": thread["defaultBranchId"],
                 "content": "reconnect-" + ("x" * 3000),
                 "providerId": "scripted",
                 "modelId": "scripted-v1",
@@ -5966,7 +5914,6 @@ async def test_runtime_restart_fails_running_run_and_resumes_queued_run(
                 "turn.start",
                 {
                     "threadId": thread["id"],
-                    "branchId": thread["defaultBranchId"],
                     "content": "crash-" + ("x" * 1200),
                     "providerId": "scripted",
                     "modelId": "scripted-v1",
@@ -5979,7 +5926,6 @@ async def test_runtime_restart_fails_running_run_and_resumes_queued_run(
                 "turn.start",
                 {
                     "threadId": thread["id"],
-                    "branchId": thread["defaultBranchId"],
                     "content": "resume queued",
                     "providerId": "scripted",
                     "modelId": "scripted-v1",
@@ -6100,7 +6046,6 @@ async def test_overlapping_runtime_waits_for_home_owner_without_recovering_its_r
             "turn.start",
             {
                 "threadId": thread["id"],
-                "branchId": thread["defaultBranchId"],
                 "content": "Wait while the other runtime starts",
                 "providerId": "owner-test",
                 "modelId": "model",

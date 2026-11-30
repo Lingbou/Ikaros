@@ -214,7 +214,7 @@ function runtimeEvent(
   itemId: string | null,
   payload: Record<string, unknown>,
   identity: Partial<
-    Pick<RuntimeJournalEvent, "threadId" | "branchId" | "turnId" | "runId">
+    Pick<RuntimeJournalEvent, "threadId" | "turnId" | "runId">
   > = {}
 ): RuntimeJournalEvent {
   return {
@@ -222,7 +222,6 @@ function runtimeEvent(
     schemaVersion: RUNTIME_JOURNAL_EVENT_SCHEMA_VERSION,
     type,
     threadId: identity.threadId ?? "thread-runtime",
-    branchId: identity.branchId ?? "branch-runtime",
     turnId: identity.turnId ?? "turn-runtime",
     runId: identity.runId ?? "run-runtime",
     itemId,
@@ -269,7 +268,7 @@ function historyMessageItem(
 }
 
 function singleTurnHistoryPage(
-  thread: Pick<RuntimeThreadSummary, "id" | "defaultBranchId">,
+  thread: Pick<RuntimeThreadSummary, "id" >,
   items: RuntimeItemHistory[],
   status: "queued" | "running" | "completed" | "failed" | "cancelled",
   snapshotSeq: number,
@@ -282,7 +281,6 @@ function singleTurnHistoryPage(
       {
         id: turnId,
         threadId: thread.id,
-        branchId: thread.defaultBranchId,
         ordinal: 1,
         status,
         createdAt,
@@ -315,7 +313,7 @@ function singleTurnHistoryPage(
 
 function modelSelectionFixture() {
   const threads: RuntimeThreadSummary[] = ["a", "b"].map((id) => ({
-    id: `thread-model-${id}`, title: id, defaultBranchId: `branch-model-${id}`,
+    id: `thread-model-${id}`, title: id,
     workspace: null, archivedAt: null, createdAt, updatedAt: createdAt,
   }));
   const models: RuntimeModelSummary[] = [
@@ -341,8 +339,8 @@ function modelSelectionFixture() {
     if (!page) throw new Error("Unknown test thread");
     return page;
   });
-  const startTurn = vi.fn(async ({ threadId, branchId }: { threadId: string; branchId: string }) => ({
-    threadId, branchId, turnId: "turn-next", runId: "run-next",
+  const startTurn = vi.fn(async ({ threadId }: { threadId: string; }) => ({
+    threadId, turnId: "turn-next", runId: "run-next",
   }));
   const api = {
     runtime: {
@@ -394,7 +392,6 @@ describe("Runtime-backed renderer store", () => {
     const root: RuntimeThreadSummary = {
       id: "thread-root",
       title: "Root",
-      defaultBranchId: "branch-root",
       workspace: null,
       createdAt,
       updatedAt: createdAt,
@@ -403,7 +400,6 @@ describe("Runtime-backed renderer store", () => {
     const child: RuntimeThreadSummary = {
       id: "thread-child",
       title: "Research",
-      defaultBranchId: "branch-child",
       workspace: null,
       createdAt,
       updatedAt: createdAt,
@@ -506,7 +502,6 @@ describe("Runtime-backed renderer store", () => {
         { status: "completed" },
         {
           threadId: child.id,
-          branchId: child.defaultBranchId,
           turnId: "turn-child",
           runId: "run-child",
         },
@@ -596,7 +591,6 @@ describe("Runtime-backed renderer store", () => {
     const thread: RuntimeThreadSummary = {
       id: "thread-lifecycle",
       title: "Original",
-      defaultBranchId: "branch-lifecycle",
       workspace: null,
       createdAt,
       updatedAt: createdAt,
@@ -626,7 +620,6 @@ describe("Runtime-backed renderer store", () => {
       changed: true,
       event: runtimeEvent(seq, type, null, { thread: summary }, {
         threadId: summary.id,
-        branchId: summary.defaultBranchId,
         turnId: null,
         runId: null,
       }),
@@ -689,7 +682,6 @@ describe("Runtime-backed renderer store", () => {
     const createdThread: RuntimeThreadSummary = {
       id: "thread-provisional-title",
       title: "first message…",
-      defaultBranchId: "branch-provisional-title",
       workspace: null,
       createdAt,
       updatedAt: createdAt,
@@ -710,16 +702,9 @@ describe("Runtime-backed renderer store", () => {
         null,
         {
           thread: createdThread,
-          branch: {
-            id: createdThread.defaultBranchId,
-            threadId: createdThread.id,
-            createdAt,
-            isDefault: true,
-          },
         },
         {
           threadId: createdThread.id,
-          branchId: createdThread.defaultBranchId,
           turnId: null,
           runId: null,
         },
@@ -731,7 +716,6 @@ describe("Runtime-backed renderer store", () => {
         createThread,
         startTurn: vi.fn(async () => ({
           threadId: createdThread.id,
-          branchId: createdThread.defaultBranchId,
           turnId: "turn-provisional-title",
           runId: "run-provisional-title",
         })),
@@ -770,7 +754,6 @@ describe("Runtime-backed renderer store", () => {
         { thread: generatedThread, titleSource: "auto" },
         {
           threadId: createdThread.id,
-          branchId: createdThread.defaultBranchId,
           turnId: null,
           runId: null,
         }
@@ -789,7 +772,6 @@ describe("Runtime-backed renderer store", () => {
     const archived: RuntimeThreadSummary = {
       id: "thread-archived-race",
       title: "Archived before refresh",
-      defaultBranchId: "branch-archived-race",
       workspace: null,
       createdAt,
       updatedAt: "2026-08-11T12:01:00.000Z",
@@ -859,7 +841,6 @@ describe("Runtime-backed renderer store", () => {
       listener(
         runtimeEvent(11, "thread.unarchived", null, { thread: restored }, {
           threadId: restored.id,
-          branchId: restored.defaultBranchId,
           turnId: null,
           runId: null,
         }),
@@ -897,7 +878,6 @@ describe("Runtime-backed renderer store", () => {
       {
         id: "thread-project",
         title: "project request",
-        defaultBranchId: "branch-project",
         workspace,
         createdAt,
         updatedAt: createdAt,
@@ -905,7 +885,6 @@ describe("Runtime-backed renderer store", () => {
       {
         id: "thread-ordinary",
         title: "ordinary request",
-        defaultBranchId: "branch-ordinary",
         workspace: null,
         createdAt,
         updatedAt: createdAt,
@@ -920,7 +899,6 @@ describe("Runtime-backed renderer store", () => {
         schemaVersion: RUNTIME_JOURNAL_EVENT_SCHEMA_VERSION,
         type: "thread.created",
         threadId: thread.id,
-        branchId: thread.defaultBranchId,
         turnId: null,
         runId: null,
         itemId: null,
@@ -928,12 +906,6 @@ describe("Runtime-backed renderer store", () => {
         payload: {
           clientRequestId: params.clientRequestId,
           thread,
-          branch: {
-            id: thread.defaultBranchId,
-            threadId: thread.id,
-            createdAt,
-            isDefault: true,
-          },
         },
       };
       return { thread, event };
@@ -942,7 +914,7 @@ describe("Runtime-backed renderer store", () => {
       runtime: {
         listThreads: vi.fn(async () => ({ threads: [] })),
         createThread,
-        startTurn: vi.fn(async (params: { threadId: string; branchId: string }) => ({
+        startTurn: vi.fn(async (params: { threadId: string; }) => ({
           ...params,
           turnId: `turn-${params.threadId}`,
           runId: `run-${params.threadId}`,
@@ -994,7 +966,6 @@ describe("Runtime-backed renderer store", () => {
     const thread = {
       id: "thread-runtime",
       title: "hello runtime",
-      defaultBranchId: "branch-runtime",
       createdAt,
       updatedAt: createdAt
     };
@@ -1003,24 +974,16 @@ describe("Runtime-backed renderer store", () => {
       schemaVersion: RUNTIME_JOURNAL_EVENT_SCHEMA_VERSION,
       type: "thread.created",
       threadId: thread.id,
-      branchId: thread.defaultBranchId,
       turnId: null,
       runId: null,
       itemId: null,
       timestamp: createdAt,
       payload: {
         thread,
-        branch: {
-          id: thread.defaultBranchId,
-          threadId: thread.id,
-          createdAt,
-          isDefault: true
-        }
       }
     };
     const startTurn = vi.fn(async (_params: { clientRequestId?: string }) => ({
       threadId: thread.id,
-      branchId: thread.defaultBranchId,
       turnId: "turn-runtime",
       runId: "run-runtime"
     }));
@@ -1079,7 +1042,6 @@ describe("Runtime-backed renderer store", () => {
       }
       return {
         threadId: thread.id,
-        branchId: thread.defaultBranchId,
         turnId: "turn-runtime",
         runId: "run-runtime"
       };
@@ -1088,11 +1050,10 @@ describe("Runtime-backed renderer store", () => {
     await useAppStore.getState().sendDraft();
 
     const state = useAppStore.getState();
-    const turn = state.threads[0]?.branches[0]?.turns[0];
+    const turn = state.threads[0]?.turns[0];
     expect(startTurn).toHaveBeenCalledWith(
       expect.objectContaining({
         threadId: thread.id,
-        branchId: thread.defaultBranchId,
         content: "hello runtime",
         providerId: "test-provider",
         modelId: "test-model",
@@ -1175,13 +1136,11 @@ describe("Runtime-backed renderer store", () => {
     const thread = {
       id: "thread-runtime",
       title: "Model snapshot",
-      defaultBranchId: "branch-runtime",
       createdAt,
       updatedAt: createdAt,
     };
     const startTurn = vi.fn(async () => ({
       threadId: thread.id,
-      branchId: thread.defaultBranchId,
       turnId: "turn-runtime",
       runId: "run-runtime",
     }));
@@ -1684,7 +1643,6 @@ describe("Runtime-backed renderer store", () => {
     const thread = {
       id: "thread-runtime",
       title: "Tool replay",
-      defaultBranchId: "branch-runtime",
       createdAt,
       updatedAt: createdAt
     };
@@ -1790,7 +1748,7 @@ describe("Runtime-backed renderer store", () => {
     await useAppStore.getState().initializeRuntime();
     expect(getThread).not.toHaveBeenCalled();
     expect(listTurns).not.toHaveBeenCalled();
-    expect(useAppStore.getState().threads[0]?.branches[0]?.turns).toEqual([]);
+    expect(useAppStore.getState().threads[0]?.turns).toEqual([]);
     expect(replayEvents).toHaveBeenCalledWith(9, 500);
     expect(replayEvents.mock.calls.some(([afterSeq]) => afterSeq === 0)).toBe(false);
 
@@ -1798,7 +1756,7 @@ describe("Runtime-backed renderer store", () => {
     await useAppStore.getState().selectThread(thread.id);
 
     const state = useAppStore.getState();
-    const projected = state.threads[0]?.branches[0]?.turns[0];
+    const projected = state.threads[0]?.turns[0];
     expect(state.runtimeSeq).toBe(9);
     expect(state.runStatus).toBe("completed");
     expect(projected?.events).toMatchObject([
@@ -1828,7 +1786,6 @@ describe("Runtime-backed renderer store", () => {
     const thread = {
       id: "thread-runtime",
       title: "Hydration race",
-      defaultBranchId: "branch-runtime",
       workspace: null,
       createdAt,
       updatedAt: createdAt,
@@ -1885,7 +1842,7 @@ describe("Runtime-backed renderer store", () => {
 
     const assistant = useAppStore
       .getState()
-      .threads[0]?.branches[0]?.turns[0]?.events[0];
+      .threads[0]?.turns[0]?.events[0];
     expect(assistant).toMatchObject({
       id: "assistant-runtime",
       content: "AB",
@@ -1904,7 +1861,6 @@ describe("Runtime-backed renderer store", () => {
     const firstThread = {
       id: "thread-first",
       title: "First",
-      defaultBranchId: "branch-first",
       workspace: null,
       createdAt,
       updatedAt: createdAt,
@@ -1912,7 +1868,6 @@ describe("Runtime-backed renderer store", () => {
     const secondThread = {
       id: "thread-second",
       title: "Second",
-      defaultBranchId: "branch-second",
       workspace: null,
       createdAt,
       updatedAt: createdAt,
@@ -1983,7 +1938,6 @@ describe("Runtime-backed renderer store", () => {
     const thread = {
       id: "thread-runtime",
       title: "ACK loss",
-      defaultBranchId: "branch-runtime",
       createdAt,
       updatedAt: createdAt
     };
@@ -2050,7 +2004,6 @@ describe("Runtime-backed renderer store", () => {
     const thread = {
       id: "thread-runtime",
       title: "Settled ACK loss",
-      defaultBranchId: "branch-runtime",
       createdAt,
       updatedAt: createdAt
     };
@@ -2104,7 +2057,7 @@ describe("Runtime-backed renderer store", () => {
     useAppStore.getState().setDraft("settled request");
     await useAppStore.getState().sendDraft();
 
-    const turn = useAppStore.getState().threads[0]?.branches[0]?.turns[0];
+    const turn = useAppStore.getState().threads[0]?.turns[0];
     expect(startTurn).toHaveBeenCalledOnce();
     expect(useAppStore.getState().draft).toBe("");
     expect(useAppStore.getState().runtimeError).toBeNull();
@@ -2124,7 +2077,6 @@ describe("Runtime-backed renderer store", () => {
     const thread = {
       id: "thread-created-after-ack-loss",
       title: "first message",
-      defaultBranchId: "branch-created-after-ack-loss",
       workspace: null,
       createdAt,
       updatedAt: createdAt,
@@ -2138,7 +2090,6 @@ describe("Runtime-backed renderer store", () => {
         schemaVersion: RUNTIME_JOURNAL_EVENT_SCHEMA_VERSION,
         type: "thread.created",
         threadId: thread.id,
-        branchId: thread.defaultBranchId,
         turnId: null,
         runId: null,
         itemId: null,
@@ -2146,19 +2097,12 @@ describe("Runtime-backed renderer store", () => {
         payload: {
           clientRequestId,
           thread,
-          branch: {
-            id: thread.defaultBranchId,
-            threadId: thread.id,
-            createdAt,
-            isDefault: true
-          }
         }
       };
       throw new Error("thread.create ACK lost");
     });
     const startTurn = vi.fn(async (_params: { clientRequestId?: string }) => ({
       threadId: thread.id,
-      branchId: thread.defaultBranchId,
       turnId: "turn-created-after-ack-loss",
       runId: "run-created-after-ack-loss"
     }));
@@ -2210,7 +2154,6 @@ describe("Runtime-backed renderer store", () => {
     const thread = {
       id: "thread-attachments",
       title: "describe this",
-      defaultBranchId: "branch-attachments",
       workspace: null,
       createdAt,
       updatedAt: createdAt,
@@ -2223,7 +2166,6 @@ describe("Runtime-backed renderer store", () => {
         schemaVersion: RUNTIME_JOURNAL_EVENT_SCHEMA_VERSION,
         type: "thread.created",
         threadId: thread.id,
-        branchId: thread.defaultBranchId,
         turnId: null,
         runId: null,
         itemId: null,
@@ -2231,18 +2173,11 @@ describe("Runtime-backed renderer store", () => {
         payload: {
           clientRequestId: params.clientRequestId,
           thread,
-          branch: {
-            id: thread.defaultBranchId,
-            threadId: thread.id,
-            createdAt,
-            isDefault: true,
-          },
         },
       } as RuntimeJournalEvent,
     }));
     const startTurn = vi.fn(async (_params: Record<string, unknown>) => ({
       threadId: thread.id,
-      branchId: thread.defaultBranchId,
       turnId: "turn-attachments",
       runId: "run-attachments",
     }));
@@ -2296,7 +2231,6 @@ describe("Runtime-backed renderer store", () => {
     const thread = {
       id: "thread-after-long-outage",
       title: "long outage",
-      defaultBranchId: "branch-after-long-outage",
       createdAt,
       updatedAt: createdAt
     };
@@ -2310,7 +2244,6 @@ describe("Runtime-backed renderer store", () => {
         schemaVersion: RUNTIME_JOURNAL_EVENT_SCHEMA_VERSION,
         type: "thread.created",
         threadId: thread.id,
-        branchId: thread.defaultBranchId,
         turnId: null,
         runId: null,
         itemId: null,
@@ -2318,19 +2251,12 @@ describe("Runtime-backed renderer store", () => {
         payload: {
           clientRequestId,
           thread,
-          branch: {
-            id: thread.defaultBranchId,
-            threadId: thread.id,
-            createdAt,
-            isDefault: true
-          }
         }
       };
       return { thread, event };
     });
     const startTurn = vi.fn(async (_params: { clientRequestId?: string }) => ({
       threadId: thread.id,
-      branchId: thread.defaultBranchId,
       turnId: "turn-after-long-outage",
       runId: "run-after-long-outage"
     }));
@@ -2378,7 +2304,6 @@ describe("Runtime-backed renderer store", () => {
     const thread = {
       id: "thread-runtime",
       title: "long turn outage",
-      defaultBranchId: "branch-runtime",
       createdAt,
       updatedAt: createdAt
     };
@@ -2388,7 +2313,6 @@ describe("Runtime-backed renderer store", () => {
       if (startAttempts <= 5) throw new Error("Runtime connection unavailable");
       return {
         threadId: thread.id,
-        branchId: thread.defaultBranchId,
         turnId: "turn-after-long-outage",
         runId: "run-after-long-outage",
         requestId: params.clientRequestId
@@ -2439,7 +2363,6 @@ describe("Runtime-backed renderer store", () => {
     const thread = {
       id: "thread-empty-create-replay",
       title: "empty create replay",
-      defaultBranchId: "branch-empty-create-replay",
       createdAt,
       updatedAt: createdAt
     };
@@ -2455,7 +2378,6 @@ describe("Runtime-backed renderer store", () => {
         schemaVersion: RUNTIME_JOURNAL_EVENT_SCHEMA_VERSION,
         type: "thread.created",
         threadId: thread.id,
-        branchId: thread.defaultBranchId,
         turnId: null,
         runId: null,
         itemId: null,
@@ -2463,19 +2385,12 @@ describe("Runtime-backed renderer store", () => {
         payload: {
           clientRequestId,
           thread,
-          branch: {
-            id: thread.defaultBranchId,
-            threadId: thread.id,
-            createdAt,
-            isDefault: true
-          }
         }
       };
       return { thread, event };
     });
     const startTurn = vi.fn(async () => ({
       threadId: thread.id,
-      branchId: thread.defaultBranchId,
       turnId: "turn-empty-create-replay",
       runId: "run-empty-create-replay"
     }));
@@ -2523,7 +2438,6 @@ describe("Runtime-backed renderer store", () => {
     const thread = {
       id: "thread-empty-turn-replay",
       title: "empty turn replay",
-      defaultBranchId: "branch-empty-turn-replay",
       createdAt,
       updatedAt: createdAt
     };
@@ -2535,7 +2449,6 @@ describe("Runtime-backed renderer store", () => {
       }
       return {
         threadId: thread.id,
-        branchId: thread.defaultBranchId,
         turnId: "turn-empty-turn-replay",
         runId: "run-empty-turn-replay",
         requestId: params.clientRequestId
@@ -2618,20 +2531,17 @@ describe("Runtime-backed renderer store", () => {
     const firstThread = {
       id: "thread-runtime",
       title: "Slow ACK",
-      defaultBranchId: "branch-runtime",
       createdAt,
       updatedAt: createdAt
     };
     const secondThread = {
       id: "thread-other",
       title: "Current chat",
-      defaultBranchId: "branch-other",
       createdAt,
       updatedAt: createdAt
     };
     let resolveStart: ((result: {
       threadId: string;
-      branchId: string;
       turnId: string;
       runId: string;
     }) => void) | undefined;
@@ -2639,7 +2549,6 @@ describe("Runtime-backed renderer store", () => {
       () =>
         new Promise<{
           threadId: string;
-          branchId: string;
           turnId: string;
           runId: string;
         }>((resolve) => {
@@ -2675,7 +2584,6 @@ describe("Runtime-backed renderer store", () => {
     await useAppStore.getState().selectThread(secondThread.id);
     resolveStart?.({
       threadId: firstThread.id,
-      branchId: firstThread.defaultBranchId,
       turnId: "turn-runtime",
       runId: "run-runtime"
     });
@@ -2690,20 +2598,17 @@ describe("Runtime-backed renderer store", () => {
     const firstThread = {
       id: "thread-runtime",
       title: "Pending chat",
-      defaultBranchId: "branch-runtime",
       createdAt,
       updatedAt: createdAt
     };
     const secondThread = {
       id: "thread-other",
       title: "Other chat",
-      defaultBranchId: "branch-other",
       createdAt,
       updatedAt: createdAt
     };
     let resolveStart: ((result: {
       threadId: string;
-      branchId: string;
       turnId: string;
       runId: string;
     }) => void) | undefined;
@@ -2711,7 +2616,6 @@ describe("Runtime-backed renderer store", () => {
       () =>
         new Promise<{
           threadId: string;
-          branchId: string;
           turnId: string;
           runId: string;
         }>((resolve) => {
@@ -2755,7 +2659,6 @@ describe("Runtime-backed renderer store", () => {
 
     resolveStart?.({
       threadId: firstThread.id,
-      branchId: firstThread.defaultBranchId,
       turnId: "turn-runtime",
       runId: "run-runtime"
     });
@@ -2771,13 +2674,11 @@ describe("Runtime-backed renderer store", () => {
     const thread = {
       id: "thread-runtime",
       title: "Correlated pending chat",
-      defaultBranchId: "branch-runtime",
       createdAt,
       updatedAt: createdAt
     };
     let resolveStart: ((result: {
       threadId: string;
-      branchId: string;
       turnId: string;
       runId: string;
     }) => void) | undefined;
@@ -2785,7 +2686,6 @@ describe("Runtime-backed renderer store", () => {
       () =>
         new Promise<{
           threadId: string;
-          branchId: string;
           turnId: string;
           runId: string;
         }>((resolve) => {
@@ -2838,7 +2738,6 @@ describe("Runtime-backed renderer store", () => {
     );
     resolveStart?.({
       threadId: thread.id,
-      branchId: thread.defaultBranchId,
       turnId: "turn-new",
       runId: "run-new"
     });
@@ -2854,14 +2753,12 @@ describe("Runtime-backed renderer store", () => {
     const createdThread = {
       id: "thread-runtime",
       title: "Background chat",
-      defaultBranchId: "branch-runtime",
       createdAt,
       updatedAt: createdAt
     };
     const currentThread = {
       id: "thread-other",
       title: "Current chat",
-      defaultBranchId: "branch-other",
       createdAt,
       updatedAt: createdAt
     };
@@ -2870,19 +2767,12 @@ describe("Runtime-backed renderer store", () => {
       schemaVersion: RUNTIME_JOURNAL_EVENT_SCHEMA_VERSION,
       type: "thread.created",
       threadId: createdThread.id,
-      branchId: createdThread.defaultBranchId,
       turnId: null,
       runId: null,
       itemId: null,
       timestamp: createdAt,
       payload: {
         thread: createdThread,
-        branch: {
-          id: createdThread.defaultBranchId,
-          threadId: createdThread.id,
-          createdAt,
-          isDefault: true
-        }
       }
     };
     let resolveCreate: ((result: {
@@ -2900,7 +2790,6 @@ describe("Runtime-backed renderer store", () => {
     );
     const startTurn = vi.fn(async () => ({
       threadId: createdThread.id,
-      branchId: createdThread.defaultBranchId,
       turnId: "turn-runtime",
       runId: "run-runtime"
     }));
@@ -2937,7 +2826,6 @@ describe("Runtime-backed renderer store", () => {
     expect(startTurn).toHaveBeenCalledWith(
       expect.objectContaining({
         threadId: createdThread.id,
-        branchId: createdThread.defaultBranchId,
         content: "create in background",
         providerId: "test-provider",
         modelId: "test-model",
@@ -2957,7 +2845,6 @@ describe("Runtime-backed renderer store", () => {
     const thread = {
       id: "thread-runtime",
       title: "First message",
-      defaultBranchId: "branch-runtime",
       createdAt,
       updatedAt: createdAt
     };
@@ -2966,24 +2853,16 @@ describe("Runtime-backed renderer store", () => {
       schemaVersion: RUNTIME_JOURNAL_EVENT_SCHEMA_VERSION,
       type: "thread.created",
       threadId: thread.id,
-      branchId: thread.defaultBranchId,
       turnId: null,
       runId: null,
       itemId: null,
       timestamp: createdAt,
       payload: {
         thread,
-        branch: {
-          id: thread.defaultBranchId,
-          threadId: thread.id,
-          createdAt,
-          isDefault: true
-        }
       }
     };
     let resolveStart: ((result: {
       threadId: string;
-      branchId: string;
       turnId: string;
       runId: string;
     }) => void) | undefined;
@@ -2991,7 +2870,6 @@ describe("Runtime-backed renderer store", () => {
       () =>
         new Promise<{
           threadId: string;
-          branchId: string;
           turnId: string;
           runId: string;
         }>((resolve) => {
@@ -3033,7 +2911,6 @@ describe("Runtime-backed renderer store", () => {
 
     resolveStart?.({
       threadId: thread.id,
-      branchId: thread.defaultBranchId,
       turnId: "turn-runtime",
       runId: "run-runtime"
     });
@@ -3044,7 +2921,6 @@ describe("Runtime-backed renderer store", () => {
     const thread = {
       id: "thread-runtime",
       title: "Older new chat",
-      defaultBranchId: "branch-runtime",
       createdAt,
       updatedAt: createdAt
     };
@@ -3053,19 +2929,12 @@ describe("Runtime-backed renderer store", () => {
       schemaVersion: RUNTIME_JOURNAL_EVENT_SCHEMA_VERSION,
       type: "thread.created",
       threadId: thread.id,
-      branchId: thread.defaultBranchId,
       turnId: null,
       runId: null,
       itemId: null,
       timestamp: createdAt,
       payload: {
         thread,
-        branch: {
-          id: thread.defaultBranchId,
-          threadId: thread.id,
-          createdAt,
-          isDefault: true
-        }
       }
     };
     let resolveCreate: ((result: {
@@ -3083,7 +2952,6 @@ describe("Runtime-backed renderer store", () => {
     );
     const startTurn = vi.fn(async () => ({
       threadId: thread.id,
-      branchId: thread.defaultBranchId,
       turnId: "turn-runtime",
       runId: "run-runtime"
     }));
@@ -3175,19 +3043,17 @@ describe("Runtime-backed renderer store", () => {
     const firstThread = {
       id: "thread-runtime",
       title: "Rejected chat",
-      defaultBranchId: "branch-runtime",
       createdAt,
       updatedAt: createdAt
     };
     const secondThread = {
       id: "thread-other",
       title: "Active chat",
-      defaultBranchId: "branch-other",
       createdAt,
       updatedAt: createdAt
     };
     let rejectFirst: ((error: Error) => void) | undefined;
-    const startTurn = vi.fn((params: { threadId: string; branchId: string }) => {
+    const startTurn = vi.fn((params: { threadId: string; }) => {
       if (params.threadId === firstThread.id) {
         return new Promise<never>((_resolve, reject) => {
           rejectFirst = reject;
@@ -3195,7 +3061,6 @@ describe("Runtime-backed renderer store", () => {
       }
       return Promise.resolve({
         threadId: secondThread.id,
-        branchId: secondThread.defaultBranchId,
         turnId: "turn-other",
         runId: "run-other"
       });
@@ -3251,7 +3116,6 @@ describe("Runtime-backed renderer store", () => {
     const thread = {
       id: "thread-runtime",
       title: "Retried creation",
-      defaultBranchId: "branch-runtime",
       createdAt,
       updatedAt: createdAt
     };
@@ -3260,19 +3124,12 @@ describe("Runtime-backed renderer store", () => {
       schemaVersion: RUNTIME_JOURNAL_EVENT_SCHEMA_VERSION,
       type: "thread.created",
       threadId: thread.id,
-      branchId: thread.defaultBranchId,
       turnId: null,
       runId: null,
       itemId: null,
       timestamp: createdAt,
       payload: {
         thread,
-        branch: {
-          id: thread.defaultBranchId,
-          threadId: thread.id,
-          createdAt,
-          isDefault: true
-        }
       }
     };
     const createThread = vi
@@ -3281,7 +3138,6 @@ describe("Runtime-backed renderer store", () => {
       .mockResolvedValueOnce({ thread, event: createdEvent });
     const startTurn = vi.fn(async () => ({
       threadId: thread.id,
-      branchId: thread.defaultBranchId,
       turnId: "turn-runtime",
       runId: "run-runtime"
     }));
@@ -3340,7 +3196,6 @@ describe("Runtime-backed renderer store", () => {
     const thread = {
       id: "thread-runtime",
       title: "Retried turn",
-      defaultBranchId: "branch-runtime",
       createdAt,
       updatedAt: createdAt
     };
@@ -3349,19 +3204,12 @@ describe("Runtime-backed renderer store", () => {
       schemaVersion: RUNTIME_JOURNAL_EVENT_SCHEMA_VERSION,
       type: "thread.created",
       threadId: thread.id,
-      branchId: thread.defaultBranchId,
       turnId: null,
       runId: null,
       itemId: null,
       timestamp: createdAt,
       payload: {
         thread,
-        branch: {
-          id: thread.defaultBranchId,
-          threadId: thread.id,
-          createdAt,
-          isDefault: true
-        }
       }
     };
     const startTurn = vi
@@ -3369,7 +3217,6 @@ describe("Runtime-backed renderer store", () => {
       .mockRejectedValueOnce(definitiveRpcError("start failed"))
       .mockResolvedValueOnce({
         threadId: thread.id,
-        branchId: thread.defaultBranchId,
         turnId: "turn-runtime",
         runId: "run-runtime"
       });
@@ -3417,7 +3264,6 @@ describe("Runtime-backed renderer store", () => {
     const thread = {
       id: "thread-runtime",
       title: "Gap recovery",
-      defaultBranchId: "branch-runtime",
       createdAt,
       updatedAt: createdAt
     };
@@ -3483,7 +3329,7 @@ describe("Runtime-backed renderer store", () => {
     expect(useAppStore.getState().runtimeSeq).toBe(4);
     const assistant = useAppStore
       .getState()
-      .threads[0]?.branches[0]?.turns[0]?.events[0];
+      .threads[0]?.turns[0]?.events[0];
     expect(assistant).toMatchObject({
       id: "assistant-runtime",
       content: "AB",
@@ -3498,7 +3344,6 @@ describe("Runtime-backed renderer store", () => {
     const thread = {
       id: "thread-runtime",
       title: "Retained journal prefix",
-      defaultBranchId: "branch-runtime",
       createdAt,
       updatedAt: createdAt
     };
@@ -3569,7 +3414,7 @@ describe("Runtime-backed renderer store", () => {
     expect(useAppStore.getState().runtimeSeq).toBe(230);
     expect(useAppStore.getState().runStatus).toBe("running");
     expect(
-      useAppStore.getState().threads[0]?.branches[0]?.turns[0]?.events
+      useAppStore.getState().threads[0]?.turns[0]?.events
     ).toMatchObject([
       { role: "user", content: "hello", status: "complete" },
       { role: "assistant", content: "Hi", status: "streaming" }
@@ -3583,7 +3428,7 @@ describe("Runtime-backed renderer store", () => {
     expect(replayEvents).toHaveBeenNthCalledWith(3, 230, 500);
     expect(useAppStore.getState().runtimeSeq).toBe(232);
     expect(
-      useAppStore.getState().threads[0]?.branches[0]?.turns[0]
+      useAppStore.getState().threads[0]?.turns[0]
     ).toMatchObject({
       runId: "run-runtime",
       status: "completed",
@@ -3599,7 +3444,6 @@ describe("Runtime-backed renderer store", () => {
     const thread = {
       id: "thread-runtime",
       title: "Canonical stop",
-      defaultBranchId: "branch-runtime",
       createdAt,
       updatedAt: createdAt
     };
@@ -3660,7 +3504,7 @@ describe("Runtime-backed renderer store", () => {
     }
     expect(useAppStore.getState().runStatus).toBe("interrupted");
     expect(
-      useAppStore.getState().threads[0]?.branches[0]?.turns[0]
+      useAppStore.getState().threads[0]?.turns[0]
     ).toMatchObject({ runId: "run-runtime", status: "interrupted" });
   });
 
@@ -3669,7 +3513,6 @@ describe("Runtime-backed renderer store", () => {
     const thread = {
       id: "thread-runtime",
       title: "Cancel retry",
-      defaultBranchId: "branch-runtime",
       createdAt,
       updatedAt: createdAt
     };
@@ -3729,7 +3572,6 @@ describe("Runtime-backed renderer store", () => {
     const thread = {
       id: "thread-runtime",
       title: "Completion wins",
-      defaultBranchId: "branch-runtime",
       createdAt,
       updatedAt: createdAt
     };
@@ -3802,7 +3644,7 @@ describe("Runtime-backed renderer store", () => {
     expect(replayEvents).toHaveBeenNthCalledWith(3, 2, 500);
     expect(replayEvents).toHaveBeenNthCalledWith(4, 3, 500);
     expect(
-      useAppStore.getState().threads[0]?.branches[0]?.turns[0]
+      useAppStore.getState().threads[0]?.turns[0]
     ).toMatchObject({
       runId: "run-runtime",
       status: "completed",
@@ -3814,20 +3656,17 @@ describe("Runtime-backed renderer store", () => {
     const firstThread = {
       id: "thread-runtime",
       title: "Running chat",
-      defaultBranchId: "branch-runtime",
       createdAt,
       updatedAt: createdAt
     };
     const secondThread = {
       id: "thread-other",
       title: "Queued chat",
-      defaultBranchId: "branch-other",
       createdAt,
       updatedAt: createdAt
     };
     const secondIdentity = {
       threadId: secondThread.id,
-      branchId: secondThread.defaultBranchId,
       turnId: "turn-other",
       runId: "run-other"
     };
@@ -3883,7 +3722,6 @@ describe("Runtime-backed renderer store", () => {
     const thread = {
       id: "thread-runtime",
       title: "Split snapshots",
-      defaultBranchId: "branch-runtime",
       workspace: null,
       createdAt,
       updatedAt: createdAt,
@@ -3928,7 +3766,6 @@ describe("Runtime-backed renderer store", () => {
     const thread = {
       id: "thread-runtime",
       title: "Page watermarks",
-      defaultBranchId: "branch-runtime",
       workspace: null,
       createdAt,
       updatedAt: createdAt,
@@ -4000,7 +3837,7 @@ describe("Runtime-backed renderer store", () => {
     await useAppStore.getState().selectThread(thread.id);
     await useAppStore.getState().loadOlderRuntimeTurns(thread.id);
 
-    const turns = useAppStore.getState().threads[0]?.branches[0]?.turns ?? [];
+    const turns = useAppStore.getState().threads[0]?.turns ?? [];
     const newer = turns
       .find((turn) => turn.id === "turn-newer")
       ?.events.find((event) => event.id === "assistant-newer");
@@ -4017,7 +3854,6 @@ describe("Runtime-backed renderer store", () => {
     const thread = {
       id: "thread-runtime",
       title: "Settled during pagination",
-      defaultBranchId: "branch-runtime",
       workspace: null,
       createdAt,
       updatedAt: createdAt,
@@ -4094,7 +3930,6 @@ describe("Runtime-backed renderer store", () => {
     const thread = {
       id: "thread-runtime",
       title: "Concurrent runs",
-      defaultBranchId: "branch-runtime",
       workspace: null,
       createdAt,
       updatedAt: createdAt,
@@ -4167,7 +4002,6 @@ describe("Runtime-backed renderer store", () => {
     const thread = {
       id: "thread-runtime",
       title: "Restored concurrent runs",
-      defaultBranchId: "branch-runtime",
       workspace: null,
       createdAt,
       updatedAt: createdAt,
@@ -4240,7 +4074,6 @@ describe("Runtime-backed renderer store", () => {
     const omittedThread = {
       id: "thread-omitted",
       title: "Recovered catalog entry",
-      defaultBranchId: "branch-omitted",
       workspace: null,
       createdAt,
       updatedAt: createdAt,
@@ -4285,7 +4118,6 @@ describe("Runtime-backed renderer store", () => {
         item: messageItem("assistant-omitted", "assistant", "", "streaming"),
       }, {
         threadId: omittedThread.id,
-        branchId: omittedThread.defaultBranchId,
         turnId: "turn-omitted",
         runId: "run-omitted",
       }),
@@ -4294,7 +4126,6 @@ describe("Runtime-backed renderer store", () => {
     const running = {
       ...runtimeEvent(12, "run.state_changed", null, { status: "running" }, {
         threadId: omittedThread.id,
-        branchId: omittedThread.defaultBranchId,
         turnId: "turn-omitted",
         runId: "run-omitted",
       }),
@@ -4319,7 +4150,7 @@ describe("Runtime-backed renderer store", () => {
       title: omittedThread.title,
       updatedAt: running.timestamp,
     });
-    expect(recovered?.branches[0]?.turns).toEqual([]);
+    expect(recovered?.turns).toEqual([]);
     expect(useAppStore.getState().runtimeThreadDetails[omittedThread.id]).toMatchObject({
       status: "idle",
       snapshotSeq: 12,
@@ -4337,7 +4168,6 @@ describe("Runtime-backed renderer store", () => {
     const activeThread: RuntimeThreadSummary = {
       id: "thread-archive-recovery-race",
       title: "Active metadata snapshot",
-      defaultBranchId: "branch-archive-recovery-race",
       workspace: null,
       createdAt,
       updatedAt: createdAt,
@@ -4388,7 +4218,6 @@ describe("Runtime-backed renderer store", () => {
           item: messageItem("assistant-recovery-race", "assistant", "", "streaming"),
         }, {
           threadId: activeThread.id,
-          branchId: activeThread.defaultBranchId,
           turnId: "turn-recovery-race",
           runId: "run-recovery-race",
         }),
@@ -4400,7 +4229,6 @@ describe("Runtime-backed renderer store", () => {
       listener(
         runtimeEvent(12, "thread.archived", null, { thread: archivedThread }, {
           threadId: activeThread.id,
-          branchId: activeThread.defaultBranchId,
           turnId: null,
           runId: null,
         }),
@@ -4421,7 +4249,6 @@ describe("Runtime-backed renderer store", () => {
     const newest: RuntimeThreadSummary = {
       id: "thread-page-newest",
       title: "Newest",
-      defaultBranchId: "branch-page-newest",
       workspace: null,
       createdAt,
       updatedAt: "2026-08-11T12:03:00.000Z",
@@ -4431,14 +4258,12 @@ describe("Runtime-backed renderer store", () => {
       ...newest,
       id: "thread-page-older",
       title: "Older",
-      defaultBranchId: "branch-page-older",
       updatedAt: "2026-08-11T12:02:00.000Z",
     };
     const oldest: RuntimeThreadSummary = {
       ...newest,
       id: "thread-page-oldest",
       title: "Oldest",
-      defaultBranchId: "branch-page-oldest",
       updatedAt: "2026-08-11T12:01:00.000Z",
     };
     let resolveSecond!: (page: RuntimeThreadListPage) => void;
@@ -4498,7 +4323,6 @@ describe("Runtime-backed renderer store", () => {
         item: messageItem("item-page-live", "assistant", "", "streaming"),
       }, {
         threadId: newest.id,
-        branchId: newest.defaultBranchId,
         turnId: "turn-page-live",
         runId: "run-page-live",
       }),
@@ -4549,7 +4373,6 @@ describe("Runtime-backed renderer store", () => {
     const first: RuntimeThreadSummary = {
       id: "thread-catalog-first",
       title: "First",
-      defaultBranchId: "branch-catalog-first",
       workspace: null,
       createdAt,
       updatedAt: "2026-08-11T12:02:00.000Z",
@@ -4559,7 +4382,6 @@ describe("Runtime-backed renderer store", () => {
       ...first,
       id: "thread-catalog-second",
       title: "Second",
-      defaultBranchId: "branch-catalog-second",
       updatedAt: "2026-08-11T12:01:00.000Z",
     };
     const listThreads = vi
@@ -4627,7 +4449,6 @@ describe("Runtime-backed renderer store", () => {
     const thread: RuntimeThreadSummary = {
       id: "thread-turn-retry",
       title: "Turn retry",
-      defaultBranchId: "branch-turn-retry",
       workspace: null,
       createdAt,
       updatedAt: createdAt,
@@ -4680,7 +4501,7 @@ describe("Runtime-backed renderer store", () => {
     await useAppStore.getState().selectThread(thread.id);
     await useAppStore.getState().loadOlderRuntimeTurns(thread.id);
     expect(
-      useAppStore.getState().threads[0]?.branches[0]?.turns.map((turn) => turn.id),
+      useAppStore.getState().threads[0]?.turns.map((turn) => turn.id),
     ).toEqual(["turn-newer-retry"]);
     expect(useAppStore.getState().runtimeThreadDetails[thread.id]).toMatchObject({
       nextCursor: "older-retry",
@@ -4692,7 +4513,7 @@ describe("Runtime-backed renderer store", () => {
 
     await useAppStore.getState().loadOlderRuntimeTurns(thread.id);
     expect(
-      useAppStore.getState().threads[0]?.branches[0]?.turns.map((turn) => turn.id),
+      useAppStore.getState().threads[0]?.turns.map((turn) => turn.id),
     ).toEqual(["turn-older-retry", "turn-newer-retry"]);
     expect(useAppStore.getState().runtimeThreadDetails[thread.id]).toMatchObject({
       nextCursor: null,
@@ -4708,7 +4529,6 @@ describe("Runtime-backed renderer store", () => {
     const first: RuntimeThreadSummary = {
       id: "archived-page-first",
       title: "Archived first",
-      defaultBranchId: "archived-branch-first",
       workspace: null,
       createdAt,
       updatedAt: archivedAt,
@@ -4718,7 +4538,6 @@ describe("Runtime-backed renderer store", () => {
       ...first,
       id: "archived-page-second",
       title: "Archived second",
-      defaultBranchId: "archived-branch-second",
       updatedAt: "2026-08-11T12:01:00.000Z",
       archivedAt: "2026-08-11T12:01:00.000Z",
     };

@@ -282,7 +282,6 @@ describe("SettingsPage", () => {
         {
           id: "thread-archived",
           title: "Archived research",
-          defaultBranchId: "branch-archived",
           workspace: { id: "workspace-research", name: "Research", kind: "project", rootUri: null },
           createdAt: "2026-08-14T00:00:00.000Z",
           updatedAt: "2026-08-14T01:00:00.000Z",

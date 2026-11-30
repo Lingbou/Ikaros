@@ -32,7 +32,6 @@ def _projection_snapshot(
 ) -> dict[str, tuple[tuple[object, ...], ...]]:
     projection_tables = (
         ("threads", "id"),
-        ("branches", "id"),
         ("turns", "id"),
         ("runs", "id"),
         ("agent_notices", "notice_id"),
@@ -107,7 +106,6 @@ def test_model_response_finished_usage_projection_and_rebuild_are_lossless(
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="measure this step",
             provider_id="deepseek",
             model_id="deepseek-chat",
@@ -169,7 +167,6 @@ def test_projection_rebuild_rejects_model_response_after_run_settlement(
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="settle first",
             provider_id="deepseek",
             model_id="deepseek-chat",
@@ -211,14 +208,13 @@ def test_projection_rebuild_rejects_model_response_after_run_settlement(
             store._connection.execute(
                 """
                 INSERT INTO events(
-                    schema_version, event_type, thread_id, branch_id, turn_id, run_id,
+                    schema_version, event_type, thread_id, turn_id, run_id,
                     created_at, payload_json
-                ) VALUES (?, 'model.response_finished', ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, 'model.response_finished', ?, ?, ?, ?, ?)
                 """,
                 (
                     JOURNAL_EVENT_SCHEMA_VERSION,
                     thread.id,
-                    thread.default_branch_id,
                     prepared.turn_id,
                     prepared.run_id,
                     settled_at,
@@ -241,7 +237,6 @@ def test_model_step_state_machine_rejects_invalid_calls_without_appending_events
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="measure once",
             provider_id="deepseek",
             model_id="deepseek-chat",
@@ -320,7 +315,6 @@ def test_projection_rebuild_accepts_queued_notification_then_single_running_tran
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="run once",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -364,7 +358,6 @@ def test_projection_rebuild_rejects_invalid_run_state_transitions_atomically(
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="reject lifecycle corruption",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -379,7 +372,6 @@ def test_projection_rebuild_rejects_invalid_run_state_transitions_atomically(
             store._append_event(
                 event_type="run.state_changed",
                 thread_id=thread.id,
-                branch_id=thread.default_branch_id,
                 turn_id=prepared.turn_id,
                 run_id=prepared.run_id,
                 timestamp=timestamp,
@@ -408,7 +400,6 @@ def test_projection_rebuild_rejects_settlement_before_active_item_completion(
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="do not synthesize completion",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -430,7 +421,6 @@ def test_projection_rebuild_rejects_settlement_before_active_item_completion(
             store._append_event(
                 event_type="run.settled",
                 thread_id=thread.id,
-                branch_id=thread.default_branch_id,
                 turn_id=prepared.turn_id,
                 run_id=prepared.run_id,
                 timestamp=timestamp,
@@ -467,7 +457,6 @@ def test_usage_aggregation_uses_local_activity_dates_and_actual_run_start(
             prepared = prepare_turn(
                 store,
                 thread_id=thread.id,
-                branch_id=thread.default_branch_id,
                 content="measure",
                 provider_id="deepseek",
                 model_id="deepseek-chat",
@@ -499,7 +488,6 @@ def test_usage_aggregation_uses_local_activity_dates_and_actual_run_start(
         interrupted = prepare_turn(
             store,
             thread_id=interrupted_thread.id,
-            branch_id=interrupted_thread.default_branch_id,
             content="do not count synthetic recovery time",
             provider_id="deepseek",
             model_id="deepseek-chat",
@@ -630,7 +618,6 @@ def test_projection_rebuild_rejects_completed_item_immutable_field_changes(
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="hello",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -770,7 +757,6 @@ def test_archived_threads_cannot_start_turns_and_active_threads_cannot_be_archiv
             prepare_turn(
                 store,
                 thread_id=thread.id,
-                branch_id=thread.default_branch_id,
                 content="must not run",
                 provider_id="scripted",
                 model_id="scripted-v1",
@@ -780,7 +766,6 @@ def test_archived_threads_cannot_start_turns_and_active_threads_cannot_be_archiv
         prepare_turn(
             store,
             thread_id=restored.id,
-            branch_id=restored.default_branch_id,
             content="now run",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -799,7 +784,6 @@ def test_run_descriptor_inherits_its_thread_workspace(tmp_path: Path) -> None:
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="use workspace",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -821,7 +805,6 @@ def test_credential_conflict_scan_uses_dynamic_projections_not_fixed_schema(
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="safe user content",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -887,7 +870,6 @@ def test_credential_conflict_scan_ignores_runtime_owned_model_input_provenance(
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="safe user content",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -941,7 +923,6 @@ def test_credential_conflict_scan_includes_dynamic_provider_and_model_identifier
         prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="safe user content",
             provider_id=provider_id,
             model_id=model_id,
@@ -981,7 +962,6 @@ def test_credential_conflict_scan_includes_dynamic_skill_catalog_values(
         prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="safe user content",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -1004,7 +984,6 @@ def test_credential_conflict_scan_includes_provider_response_identifiers(
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="safe user content",
             provider_id="safe-provider",
             model_id="safe-model",
@@ -1048,7 +1027,6 @@ def test_client_request_ids_make_thread_and_turn_creation_idempotent(tmp_path: P
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="only one turn",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -1057,7 +1035,6 @@ def test_client_request_ids_make_thread_and_turn_creation_idempotent(tmp_path: P
         repeated = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="only one turn",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -1081,7 +1058,6 @@ def test_client_request_ids_make_thread_and_turn_creation_idempotent(tmp_path: P
         rebuilt_turn = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="only one turn",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -1089,7 +1065,7 @@ def test_client_request_ids_make_thread_and_turn_creation_idempotent(tmp_path: P
         )
         assert rebuilt_thread.id == thread.id
         assert rebuilt_thread.title == thread.title
-        assert rebuilt_thread.default_branch_id == thread.default_branch_id
+        assert rebuilt_thread.id == thread.id
         assert rebuilt_created is False
         assert rebuilt_turn.run_id == prepared.run_id
         assert rebuilt_turn.newly_created is False
@@ -1100,7 +1076,6 @@ def test_client_request_ids_make_thread_and_turn_creation_idempotent(tmp_path: P
             prepare_turn(
                 store,
                 thread_id=thread.id,
-                branch_id=thread.default_branch_id,
                 content="different content",
                 provider_id="scripted",
                 model_id="scripted-v1",
@@ -1117,7 +1092,6 @@ def test_agent_projections_rebuild_without_rewriting_the_journal(tmp_path: Path)
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="hello",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -1135,7 +1109,7 @@ def test_agent_projections_rebuild_without_rewriting_the_journal(tmp_path: Path)
         assert after == before
         assert rebuilt_latest_seq == latest_seq
         assert store.context_messages(
-            thread.default_branch_id,
+            thread.id,
             through_turn_id=prepared.turn_id,
         ) == [
             ("user", "hello"),
@@ -1154,7 +1128,6 @@ def test_projection_rebuild_rejects_corrupted_submission_instruction_slot(
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="preserve the canonical output slot",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -1207,7 +1180,6 @@ def test_projection_rebuild_rejects_corrupted_model_input_dto(
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="preserve model input invariants",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -1263,7 +1235,6 @@ def test_terminalize_run_is_atomic_idempotent_and_uniquely_settled(tmp_path: Pat
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="keep partial output",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -1331,7 +1302,6 @@ def test_terminalize_run_cancels_a_running_tool_item_before_settling(tmp_path: P
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="run a command",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -1383,7 +1353,6 @@ def test_tool_call_and_result_completion_is_atomic(tmp_path: Path) -> None:
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="run a command",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -1454,7 +1423,6 @@ def test_recovery_fails_running_runs_and_orders_queued_runs_by_event_seq(
         running = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="running",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -1465,7 +1433,6 @@ def test_recovery_fails_running_runs_and_orders_queued_runs_by_event_seq(
         first_queued = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="first queued",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -1473,7 +1440,6 @@ def test_recovery_fails_running_runs_and_orders_queued_runs_by_event_seq(
         second_queued = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="second queued",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -1515,7 +1481,6 @@ def test_recovery_completes_an_interrupted_tool_with_a_matching_result(tmp_path:
         prepared = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="run before crash",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -1567,7 +1532,6 @@ def test_context_does_not_include_later_queued_turns(tmp_path: Path) -> None:
         first = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="alpha",
             provider_id="scripted",
             model_id="scripted-v1",
@@ -1575,18 +1539,17 @@ def test_context_does_not_include_later_queued_turns(tmp_path: Path) -> None:
         second = prepare_turn(
             store,
             thread_id=thread.id,
-            branch_id=thread.default_branch_id,
             content="beta",
             provider_id="scripted",
             model_id="scripted-v1",
         )
 
         assert store.context_messages(
-            thread.default_branch_id,
+            thread.id,
             through_turn_id=first.turn_id,
         ) == [("user", "alpha")]
         assert store.context_messages(
-            thread.default_branch_id,
+            thread.id,
             through_turn_id=second.turn_id,
         ) == [("user", "alpha"), ("user", "beta")]
     finally:

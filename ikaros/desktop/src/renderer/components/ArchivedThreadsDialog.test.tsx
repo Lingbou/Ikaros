@@ -21,7 +21,6 @@ describe("ArchivedThreadsDialog errors", () => {
         {
           id: "stale-thread",
           title: "Stale archived chat",
-          defaultBranchId: "stale-branch",
           workspace: null,
           createdAt: "2026-08-15T00:00:00.000Z",
           updatedAt: "2026-08-15T00:00:00.000Z",
@@ -55,7 +54,6 @@ describe("ArchivedThreadsDialog errors", () => {
         {
           id: "archived-thread",
           title: "Keep this archived chat",
-          defaultBranchId: "archived-branch",
           workspace: null,
           createdAt: "2026-08-15T00:00:00.000Z",
           updatedAt: "2026-08-15T00:00:00.000Z",
