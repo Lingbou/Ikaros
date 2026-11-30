@@ -13,6 +13,7 @@ function bridgeWithListThreads(
   return {
     listThreads,
     getThread: vi.fn(),
+    getAgentTree: vi.fn(),
     listTurns: vi.fn(),
     createThread: vi.fn(),
     renameThread: vi.fn(),
@@ -202,7 +203,7 @@ describe("RuntimeClient", () => {
     expect(bridge.createThread).toHaveBeenCalledWith(params);
   });
 
-  it("forwards Thread metadata and paginated Turn history reads", async () => {
+  it("forwards Thread metadata, Agent tree, and paginated Turn history reads", async () => {
     const bridge = bridgeWithListThreads(
       vi.fn(async () => ({
         ok: true as const,
@@ -219,15 +220,19 @@ describe("RuntimeClient", () => {
       archivedAt: null,
     };
     const metadata = { thread, snapshotSeq: 5 };
+    const tree = { rootThreadId: thread.id, rootThread: thread, agents: [] };
     const history = { turns: [], nextCursor: null, hasMore: false, snapshotSeq: 5 };
     bridge.getThread = vi.fn(async () => ({ ok: true as const, value: metadata }));
+    bridge.getAgentTree = vi.fn(async () => ({ ok: true as const, value: tree }));
     bridge.listTurns = vi.fn(async () => ({ ok: true as const, value: history }));
     const client = new RuntimeClient(bridge);
     const params = { threadId: thread.id, branchId: thread.defaultBranchId, limit: 50 };
 
     await expect(client.getThread(thread.id)).resolves.toEqual(metadata);
+    await expect(client.getAgentTree(thread.id)).resolves.toEqual(tree);
     await expect(client.listTurns(params)).resolves.toEqual(history);
     expect(bridge.getThread).toHaveBeenCalledWith(thread.id);
+    expect(bridge.getAgentTree).toHaveBeenCalledWith(thread.id);
     expect(bridge.listTurns).toHaveBeenCalledWith(params);
   });
 

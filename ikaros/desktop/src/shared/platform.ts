@@ -148,6 +148,7 @@ export const DESKTOP_IPC_CHANNELS = Object.freeze({
     threadUnarchive: "ikaros:runtime:thread-unarchive",
     threadGet: "ikaros:runtime:thread-get",
     threadList: "ikaros:runtime:thread-list",
+    agentTree: "ikaros:runtime:agent-tree",
     turnList: "ikaros:runtime:turn-list",
     turnStart: "ikaros:runtime:turn-start",
     runCancel: "ikaros:runtime:run-cancel",

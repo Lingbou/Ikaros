@@ -128,7 +128,7 @@ def test_golden_trace_envelopes_match_the_python_protocol_spec() -> None:
     }
     assert observed_event_types <= JOURNAL_EVENT_TYPE_SET
     assert {"thread.created", "run.settled", "run.steered"} <= observed_event_types
-    assert len(RPC_METHODS) == 36
+    assert len(RPC_METHODS) == 37
 
 
 @pytest.mark.asyncio
@@ -204,7 +204,7 @@ def test_golden_trace_notifications_rebuild_the_production_projections(
 
 
 def test_protocol_registries_are_unique_and_do_not_use_display_tool_ids() -> None:
-    assert PROTOCOL_VERSION == 16
+    assert PROTOCOL_VERSION == 17
     assert JOURNAL_EVENT_SCHEMA_VERSION == 14
     assert protocol_manifest()["attachments"] == {
         "kinds": list(ATTACHMENT_KINDS),

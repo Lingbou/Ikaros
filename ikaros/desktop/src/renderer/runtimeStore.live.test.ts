@@ -11,6 +11,7 @@ import { RUNTIME_HOST_STATUS_NOTIFICATION, RuntimeHost } from "../main/runtimeHo
 import { RuntimeRpcError } from "../main/runtime/wire";
 import type { IkarosDesktopApi } from "../shared/platform";
 import type {
+  RuntimeAgentTreeResult,
   RuntimeFileChangeResult,
   RuntimeFilePreviewResult,
   IkarosRuntimeBridgeApi,
@@ -84,6 +85,10 @@ function runtimeBridge(
     getThread: (threadId) =>
       bridgeInvocation(() =>
         host.request<RuntimeThreadGetResult>("thread.get", { threadId }),
+      ),
+    getAgentTree: (threadId) =>
+      bridgeInvocation(() =>
+        host.request<RuntimeAgentTreeResult>("agent.tree", { threadId }),
       ),
     listTurns: (params) =>
       bridgeInvocation(() =>

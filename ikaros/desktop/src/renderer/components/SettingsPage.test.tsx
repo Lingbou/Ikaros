@@ -57,6 +57,9 @@ function desktopApiWithPreferences(
         getThread: async () => {
           throw new Error("not used in settings tests");
         },
+        getAgentTree: async () => {
+          throw new Error("not used in settings tests");
+        },
         listTurns: async () => {
           throw new Error("not used in settings tests");
         },

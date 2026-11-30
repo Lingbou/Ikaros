@@ -98,6 +98,8 @@ class RuntimeRouter:
                 result = self._threads.get(params)
             elif method == "thread.list":
                 result = self._threads.list(params)
+            elif method == "agent.tree":
+                result = self._threads.agent_tree(params)
             elif method == "provider.list":
                 result = self._providers.list_providers(params)
             elif method == "provider.configure":

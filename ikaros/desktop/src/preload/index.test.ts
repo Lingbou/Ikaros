@@ -247,10 +247,18 @@ describe("preload Runtime bridge", () => {
     );
   });
 
-  it("exposes Thread metadata and paginated Turn history through narrow channels", async () => {
+  it("exposes Thread metadata, Agent tree, and paginated Turn history through narrow channels", async () => {
     const metadata = {
       ok: true as const,
       value: { thread: { id: "thread-1" }, snapshotSeq: 10 },
+    };
+    const tree = {
+      ok: true as const,
+      value: {
+        rootThreadId: "thread-root",
+        rootThread: { id: "thread-root" },
+        agents: [],
+      },
     };
     const history = {
       ok: true as const,
@@ -258,15 +266,21 @@ describe("preload Runtime bridge", () => {
     };
     electron.ipcRenderer.invoke
       .mockResolvedValueOnce(metadata)
+      .mockResolvedValueOnce(tree)
       .mockResolvedValueOnce(history);
     await import("./index");
 
     const runtime = electron.exposedApi()?.runtime;
     const params = { threadId: "thread-1", branchId: "branch-1", limit: 50 };
     await expect(runtime?.getThread("thread-1")).resolves.toEqual(metadata);
+    await expect(runtime?.getAgentTree("thread-1")).resolves.toEqual(tree);
     await expect(runtime?.listTurns(params)).resolves.toEqual(history);
     expect(electron.ipcRenderer.invoke).toHaveBeenCalledWith(
       "ikaros:runtime:thread-get",
+      "thread-1",
+    );
+    expect(electron.ipcRenderer.invoke).toHaveBeenCalledWith(
+      "ikaros:runtime:agent-tree",
       "thread-1",
     );
     expect(electron.ipcRenderer.invoke).toHaveBeenCalledWith(

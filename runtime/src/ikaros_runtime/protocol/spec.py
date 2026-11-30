@@ -4,7 +4,7 @@ from typing import Final
 
 from ..errors import MEMORY_OPERATION_REASON_CODES
 
-PROTOCOL_VERSION: Final = 16
+PROTOCOL_VERSION: Final = 17
 JSONRPC_VERSION: Final = "2.0"
 SERVER_NAME: Final = "ikaros-runtime"
 INITIALIZE_METHOD: Final = "initialize"
@@ -30,6 +30,7 @@ RPC_METHODS: Final = (
     "thread.unarchive",
     "thread.get",
     "thread.list",
+    "agent.tree",
     "provider.list",
     "provider.configure",
     "provider.discover_models",

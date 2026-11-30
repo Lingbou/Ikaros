@@ -1,5 +1,5 @@
 {
-  "protocolVersion": 16,
+  "protocolVersion": 17,
   "jsonrpcVersion": "2.0",
   "serverName": "ikaros-runtime",
   "initializeMethod": "initialize",
@@ -11,6 +11,7 @@
     "thread.unarchive",
     "thread.get",
     "thread.list",
+    "agent.tree",
     "provider.list",
     "provider.configure",
     "provider.discover_models",

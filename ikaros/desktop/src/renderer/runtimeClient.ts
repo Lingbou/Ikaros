@@ -3,6 +3,7 @@ import {
   RUNTIME_PROTOCOL_MANIFEST
 } from "../shared/runtime";
 import type {
+  RuntimeAgentTreeResult,
   RuntimeFileChangeGetParams,
   RuntimeFileChangeResult,
   RuntimeFilePreviewParams,
@@ -195,6 +196,10 @@ export class RuntimeClient implements IkarosRuntimeApi {
 
   getThread(threadId: string): Promise<RuntimeThreadGetResult> {
     return unwrapRuntimeInvocation(this.api.getThread(threadId));
+  }
+
+  getAgentTree(threadId: string): Promise<RuntimeAgentTreeResult> {
+    return unwrapRuntimeInvocation(this.api.getAgentTree(threadId));
   }
 
   listTurns(params: RuntimeTurnListParams): Promise<RuntimeTurnListPage> {

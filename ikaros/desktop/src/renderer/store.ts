@@ -37,6 +37,8 @@ import {
 } from "./runtimeHistory";
 import {
   RUNTIME_ATTACHMENT_LIMITS,
+  type RuntimeAgentTreeEntry,
+  type RuntimeAgentTreeResult,
   type RuntimeAttachmentInput,
   type RuntimeDiscoveredModel,
   RuntimeModelSetLimitsParams,
@@ -93,6 +95,14 @@ type PendingRuntimeSubmission = {
 type ProviderCatalogStatus = "idle" | "loading" | "ready" | "error";
 type SkillCatalogStatus = "idle" | "loading" | "ready" | "error";
 type RuntimeThreadDetailStatus = "idle" | "loading" | "ready" | "error";
+export type RuntimeAgentTreeState = {
+  status: RuntimeThreadDetailStatus;
+  sourceThreadId: string | null;
+  rootThreadId: string | null;
+  rootThread: RuntimeThreadSummary | null;
+  agents: RuntimeAgentTreeEntry[];
+  error: string | null;
+};
 type RuntimeArchivedCatalogStatus = "idle" | "loading" | "ready" | "error";
 type RuntimeContinuationStatus = "idle" | "loading" | "error";
 type RuntimeSearchCatalogStatus = "idle" | "loading" | "ready" | "error";
@@ -167,6 +177,7 @@ interface AppState {
   archivedCatalogMoreError: string | null;
   runtimeThreadDetails: Record<string, RuntimeThreadDetailState>;
   runtimeThreadActivity: Record<string, RuntimeThreadActivityState>;
+  agentTree: RuntimeAgentTreeState;
   selectedThreadId: string | null;
   runStatus: RunStatus;
   draft: string;
@@ -216,6 +227,7 @@ interface AppState {
   closeFile: () => void;
   openThreadPanel: (threadId: string) => void;
   closeThreadPanel: () => void;
+  loadAgentTree: (threadId: string) => Promise<void>;
   setThreadPanelWidth: (width: number) => void;
   setSidebarOpen: (open: boolean) => void;
   setSidebarWidth: (width: number) => void;
@@ -246,6 +258,7 @@ interface AppState {
 
 const runtimeClient = createRuntimeClient();
 let runtimeInitialization: Promise<void> | undefined;
+let agentTreeLoadRevision = 0;
 let providerCatalogRevision = 0;
 let modelSelectionRevision = 0;
 let skillCatalogRevision = 0;
@@ -1042,6 +1055,7 @@ function runtimeStateForEvent(state: AppState, event: RuntimeJournalEvent): Part
 function drainRuntimeEventQueue(set: StoreSet, get: StoreGet): void {
   let state = get();
   let changed = false;
+  let agentTreeMayHaveChanged = false;
   while (true) {
     const event = pendingRuntimeEvents.get(state.runtimeSeq + 1);
     if (!event) {
@@ -1051,6 +1065,7 @@ function drainRuntimeEventQueue(set: StoreSet, get: StoreGet): void {
     if (event.type === "run.settled" && event.runId) {
       cancellingRuntimeRuns.delete(event.runId);
     }
+    agentTreeMayHaveChanged ||= runtimeEventMayChangeAgentTree(event);
     state = { ...state, ...runtimeStateForEvent(state, event) };
     changed = true;
   }
@@ -1074,6 +1089,10 @@ function drainRuntimeEventQueue(set: StoreSet, get: StoreGet): void {
       if (pending.branchId && !pending.turnStartClaimed) {
         void continueRuntimeSubmission(set, get, threadId, pending.epoch);
       }
+    }
+    const panelThreadId = get().panelThreadId;
+    if (agentTreeMayHaveChanged && panelThreadId) {
+      void loadAgentTreeIntoStore(set, get, panelThreadId).catch(() => undefined);
     }
   }
 }
@@ -2942,6 +2961,107 @@ async function steerRuntimeDraft(
   }
 }
 
+function emptyRuntimeAgentTreeState(): RuntimeAgentTreeState {
+  return {
+    status: "idle",
+    sourceThreadId: null,
+    rootThreadId: null,
+    rootThread: null,
+    agents: [],
+    error: null,
+  };
+}
+
+function validateRuntimeAgentTreeResult(
+  result: RuntimeAgentTreeResult,
+  requestedThreadId: string,
+): void {
+  if (
+    typeof result.rootThreadId !== "string" ||
+    !result.rootThreadId ||
+    !result.rootThread ||
+    result.rootThread.id !== result.rootThreadId ||
+    !Array.isArray(result.agents)
+  ) {
+    throw new Error("Runtime returned an invalid Agent tree.");
+  }
+  const seen = new Set<string>();
+  for (const agent of result.agents) {
+    if (
+      typeof agent.threadId !== "string" ||
+      !agent.threadId ||
+      seen.has(agent.threadId) ||
+      typeof agent.parentThreadId !== "string" ||
+      typeof agent.taskName !== "string" ||
+      !Number.isInteger(agent.depth) ||
+      agent.depth < 1
+    ) {
+      throw new Error("Runtime returned an invalid Agent tree entry.");
+    }
+    seen.add(agent.threadId);
+  }
+  if (requestedThreadId !== result.rootThreadId && !seen.has(requestedThreadId)) {
+    throw new Error("Runtime returned an Agent tree for a different Thread.");
+  }
+}
+
+async function loadAgentTreeIntoStore(
+  set: StoreSet,
+  get: StoreGet,
+  threadId: string,
+): Promise<void> {
+  if (!runtimeClient) return;
+  const revision = ++agentTreeLoadRevision;
+  set((state) => ({
+    agentTree: {
+      ...(state.agentTree.sourceThreadId === threadId
+        ? state.agentTree
+        : emptyRuntimeAgentTreeState()),
+      status: "loading",
+      sourceThreadId: threadId,
+      error: null,
+    },
+  }));
+  try {
+    const result = await runtimeClient.getAgentTree(threadId);
+    validateRuntimeAgentTreeResult(result, threadId);
+    if (revision !== agentTreeLoadRevision || get().panelThreadId !== threadId) return;
+    set({
+      agentTree: {
+        status: "ready",
+        sourceThreadId: threadId,
+        rootThreadId: result.rootThreadId,
+        rootThread: result.rootThread,
+        agents: result.agents,
+        error: null,
+      },
+    });
+  } catch (error: unknown) {
+    if (revision !== agentTreeLoadRevision || get().panelThreadId !== threadId) return;
+    const message = error instanceof Error ? error.message : "Agent tree loading failed";
+    set((state) => ({
+      agentTree: {
+        ...state.agentTree,
+        status: "error",
+        error: message,
+      },
+    }));
+    throw error;
+  }
+}
+
+function runtimeEventMayChangeAgentTree(event: RuntimeJournalEvent): boolean {
+  return (
+    event.type === "thread.created" ||
+    event.type === "thread.renamed" ||
+    event.type === "thread.archived" ||
+    event.type === "thread.unarchived" ||
+    event.type === "run.state_changed" ||
+    event.type === "run.settled" ||
+    event.type === "agent.notice"
+  );
+}
+
 export const useAppStore = create<AppState>()((set, get) => ({
   runtimeReady: false,
   runtimeConnectionStatus: runtimeClient === null ? "offline" : "starting",
@@ -2976,6 +3096,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
   archivedCatalogMoreError: null,
   runtimeThreadDetails: {},
   runtimeThreadActivity: {},
+  agentTree: emptyRuntimeAgentTreeState(),
   selectedThreadId: null,
   runStatus: "idle",
   draft: "",
@@ -3075,13 +3196,25 @@ export const useAppStore = create<AppState>()((set, get) => ({
     set((state) => ({ models: state.models.map((model) =>
       model.providerId === result.model.providerId && model.id === result.model.id ? result.model : model) }));
   },
-  openFile: (fileSelection) => set({ fileSelection, panelThreadId: null }),
+  openFile: (fileSelection) => {
+    agentTreeLoadRevision += 1;
+    set({
+      fileSelection,
+      panelThreadId: null,
+      agentTree: emptyRuntimeAgentTreeState(),
+    });
+  },
   closeFile: () => set({ fileSelection: null }),
   openThreadPanel: (threadId) => {
     set({ panelThreadId: threadId, fileSelection: null });
     void loadRuntimeThreadIntoStore(set, get, threadId).catch(() => undefined);
+    void loadAgentTreeIntoStore(set, get, threadId).catch(() => undefined);
   },
-  closeThreadPanel: () => set({ panelThreadId: null }),
+  closeThreadPanel: () => {
+    agentTreeLoadRevision += 1;
+    set({ panelThreadId: null, agentTree: emptyRuntimeAgentTreeState() });
+  },
+  loadAgentTree: (threadId) => loadAgentTreeIntoStore(set, get, threadId),
   setThreadPanelWidth: (threadPanelWidth) => set({ threadPanelWidth }),
   setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
   setSidebarWidth: (sidebarWidth) => set({ sidebarWidth }),
