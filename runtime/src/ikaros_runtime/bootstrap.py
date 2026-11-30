@@ -11,7 +11,8 @@ from collections.abc import Callable, Mapping, Sequence
 from websockets.asyncio.server import ServerConnection
 
 from .agent.loop import AgentLoop, EventPublisher, ProviderSnapshotResolver
-from .agent.scheduler import AgentScheduler
+from .agent.scheduler import AgentCapacityLease, AgentScheduler
+from .agent_control import AgentControlService
 from .cancellation import CancellationToken
 from .channels.config import TelegramConfig, TelegramConfigStore
 from .channels.store import ChannelStore
@@ -42,7 +43,6 @@ from .services.memories import MemoryService, MemoryToolService
 from .services.processes import ProcessService
 from .services.providers import ModelDiscovery, ProviderService
 from .services.skills import SkillService
-from .services.subagents import SubagentService
 from .services.thread_messaging import ThreadMessagingService
 from .services.threads import ThreadService
 from .services.turns import TurnService
@@ -51,10 +51,13 @@ from .skills import SkillCatalog
 from .storage import SqliteRuntimeStore
 from .thread_titles import ThreadTitleService
 from .tools import (
+    CloseAgentTool,
     EditTool,
     GlobTool,
     GrepTool,
     HistoryReadTool,
+    InterruptAgentTool,
+    ListAgentsTool,
     ListTool,
     MemoryTool,
     ProcessManager,
@@ -175,10 +178,13 @@ class RuntimeApplication:
             enqueue_run=self._enqueue_thread_run,
             run_inline=self._run_thread_message,
         )
-        self._subagents = SubagentService(
+        self._agent_control = AgentControlService(
             store=store,
             publish=publish,
-            enqueue=self._enqueue_subagent_run,
+            enqueue=self._enqueue_agent_run,
+            reserve_capacity=self._reserve_agent_capacity,
+            cancel_run=self._scheduler_cancel_run,
+            threads=self.threads,
         )
         tool_executor = ToolExecutor(
             ToolRegistry(
@@ -194,7 +200,7 @@ class RuntimeApplication:
                     EditTool(),
                     HistoryReadTool(store.read_history_slice),
                     ThreadListTool(store.list_threads_for_model),
-                    ThreadReadTool(self._subagents.read_thread),
+                    ThreadReadTool(self._agent_control.read_thread),
                     ThreadCreateTool(self._thread_messaging),
                     ThreadRenameTool(self._thread_messaging),
                     ThreadArchiveTool(self._thread_messaging),
@@ -209,8 +215,11 @@ class RuntimeApplication:
                             store.memory_tool_run_scope,
                         )
                     ),
-                    SpawnAgentTool(self._subagents),
-                    WaitAgentTool(self._subagents),
+                    SpawnAgentTool(self._agent_control),
+                    WaitAgentTool(self._agent_control),
+                    ListAgentsTool(self._agent_control),
+                    InterruptAgentTool(self._agent_control),
+                    CloseAgentTool(self._agent_control),
                 ]
             ),
             FullAccessPolicy(),
@@ -338,12 +347,22 @@ class RuntimeApplication:
     async def _notify_run_terminal(self, config: RunConfig, status: str) -> None:
         """Fan a settled Run out to observers that must never block it."""
 
-        await self._subagents.notify_run_terminal(config.run_id, status)
+        await self._agent_control.notify_run_terminal(config.run_id, status)
         self._refinement.notify_run_terminal(config, status)
         self._titles.notify_run_terminal(config, status)
 
-    async def _enqueue_subagent_run(self, run_id: str) -> None:
-        await self._scheduler.enqueue(run_id)
+    def _reserve_agent_capacity(self) -> AgentCapacityLease:
+        return self._scheduler.reserve_agent_slot()
+
+    async def _enqueue_agent_run(
+        self,
+        run_id: str,
+        capacity: AgentCapacityLease,
+    ) -> None:
+        await self._scheduler.enqueue_reserved(run_id, capacity)
+
+    async def _scheduler_cancel_run(self, run_id: str) -> bool:
+        return await self._scheduler.cancel(run_id)
 
     async def _enqueue_thread_run(self, run_id: str) -> None:
         """Hand a delivered Turn to the scheduler for independent execution."""
@@ -371,7 +390,7 @@ class RuntimeApplication:
                     logging.getLogger("ikaros_runtime").exception(
                         "telegram channel shutdown failed"
                     )
-            self._subagents.close()
+            self._agent_control.close()
             await self._scheduler.close()
             await self._refinement.close()
             await self._titles.close()

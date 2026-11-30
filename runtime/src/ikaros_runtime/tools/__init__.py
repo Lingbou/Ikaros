@@ -2,9 +2,15 @@
 
 from .agents import (
     AGENT_TASK_NAME_MAX_CHARS,
+    CLOSE_AGENT_TOOL_NAME,
+    INTERRUPT_AGENT_TOOL_NAME,
+    LIST_AGENTS_TOOL_NAME,
     SPAWN_AGENT_TOOL_NAME,
     WAIT_AGENT_TOOL_NAME,
     AgentBackend,
+    CloseAgentTool,
+    InterruptAgentTool,
+    ListAgentsTool,
     SpawnAgentTool,
     WaitAgentTool,
 )
@@ -51,11 +57,17 @@ from .write import WriteTool
 __all__ = [
     "AGENT_TASK_NAME_MAX_CHARS",
     "AgentBackend",
+    "CLOSE_AGENT_TOOL_NAME",
+    "CloseAgentTool",
     "EditTool",
     "FullAccessPolicy",
     "GlobTool",
     "GrepTool",
     "HistoryReadTool",
+    "INTERRUPT_AGENT_TOOL_NAME",
+    "InterruptAgentTool",
+    "LIST_AGENTS_TOOL_NAME",
+    "ListAgentsTool",
     "ListTool",
     "MAX_INLINE_RESULT_BYTES",
     "MemoryTool",

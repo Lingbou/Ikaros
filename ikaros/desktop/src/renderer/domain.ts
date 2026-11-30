@@ -36,6 +36,9 @@ export type AppEventTextKind =
   | "tool.memory"
   | "tool.spawnAgent"
   | "tool.waitAgent"
+  | "tool.listAgents"
+  | "tool.interruptAgent"
+  | "tool.closeAgent"
   | "result.processCompleted"
   | "result.processRunning"
   | "result.processStopped"
@@ -78,6 +81,12 @@ export type AppEventTextKind =
   | "result.agentWaitCompleted"
   | "result.agentWaitFailed"
   | "result.agentWaitInterrupted"
+  | "result.agentListed"
+  | "result.agentListFailed"
+  | "result.agentInterrupted"
+  | "result.agentInterruptFailed"
+  | "result.agentClosed"
+  | "result.agentCloseFailed"
   | "result.memorySearchInterrupted"
   | "result.memoryCount";
 

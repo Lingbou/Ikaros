@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from ikaros_runtime.agent_identity import AgentIdentity
 from ikaros_runtime.storage import SqliteRuntimeStore
 from ikaros_runtime.storage import schema as storage_schema
 
@@ -81,7 +82,14 @@ def test_fresh_database_creates_one_canonical_schema(tmp_path: Path) -> None:
             "workspace_json",
             "archived_at",
             "title_source",
+            "parent_thread_id",
+            "agent_parent_run_id",
+            "agent_path",
+            "agent_depth",
+            "agent_role",
+            "agent_nickname",
         } <= thread_columns
+        assert "agent_json" not in thread_columns
         assert {
             "client_request_id",
             "execution_policy",
@@ -125,6 +133,9 @@ def test_fresh_database_creates_one_canonical_schema(tmp_path: Path) -> None:
             "events_run_seq_idx",
             "events_one_settled_per_run",
             "threads_client_request_id_idx",
+            "threads_parent_idx",
+            "threads_agent_path_idx",
+            "threads_agent_parent_run_idx",
             "threads_active_catalog_order_idx",
             "threads_archived_catalog_order_idx",
             "branches_default_thread_idx",
@@ -158,6 +169,85 @@ def test_current_database_reopens_without_rewriting_state(tmp_path: Path) -> Non
         )
     finally:
         reopened.close()
+
+
+def test_agent_tree_columns_are_normalized_and_path_is_unique(tmp_path: Path) -> None:
+    store = SqliteRuntimeStore(tmp_path / "state.db")
+    try:
+        parent, _ = store.create_thread("Parent")
+        identity = AgentIdentity(
+            parent_run_id="run_parent",
+            parent_thread_id=parent.id,
+            path="root/normalized-child",
+            depth=1,
+            role="worker",
+            nickname="Normalized child",
+        )
+        child, _, created = store.create_thread_once(
+            "Normalized child",
+            "agent-thread:replay",
+            origin="agent",
+            agent=identity,
+        )
+        assert created is True
+
+        row = store._connection.execute(
+            """
+            SELECT parent_thread_id, agent_parent_run_id, agent_path, agent_depth,
+                   agent_role, agent_nickname
+            FROM threads WHERE id = ?
+            """,
+            (child.id,),
+        ).fetchone()
+        assert row is not None
+        assert tuple(row) == (
+            parent.id,
+            "run_parent",
+            "root/normalized-child",
+            1,
+            "worker",
+            "Normalized child",
+        )
+        assert store.agent_identity(child.id) == identity
+        replay, _event, replayed = store.create_thread_once(
+            "Normalized child",
+            "agent-thread:replay",
+            origin="agent",
+            agent=identity,
+        )
+        assert replay.id == child.id
+        assert replayed is False
+
+        with pytest.raises(LookupError):
+            store.create_thread_once(
+                "Normalized child",
+                "agent-thread:replay",
+                origin="agent",
+                agent=AgentIdentity(
+                    parent_run_id="run_parent",
+                    parent_thread_id=parent.id,
+                    path="root/normalized-child",
+                    depth=1,
+                    role="worker",
+                    nickname="Different nickname",
+                ),
+            )
+
+        with pytest.raises(sqlite3.IntegrityError):
+            store.create_thread(
+                "Duplicate path",
+                origin="agent",
+                agent=AgentIdentity(
+                    parent_run_id="run_parent",
+                    parent_thread_id=parent.id,
+                    path="root/normalized-child",
+                    depth=1,
+                    role="worker",
+                    nickname="Duplicate path",
+                ),
+            )
+    finally:
+        store.close()
 
 
 @pytest.mark.parametrize("version", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 999])

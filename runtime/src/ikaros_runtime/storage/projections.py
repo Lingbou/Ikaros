@@ -531,8 +531,9 @@ def apply_event(
             INSERT INTO threads(
                 id, title, title_source, default_branch_id, workspace_json,
                 created_at, updated_at, archived_at, client_request_id, origin,
-                parent_thread_id, agent_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                parent_thread_id, agent_parent_run_id, agent_path, agent_depth,
+                agent_role, agent_nickname
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 thread["id"],
@@ -548,7 +549,11 @@ def apply_event(
                 payload.get("clientRequestId"),
                 origin,
                 agent.parent_thread_id if agent is not None else None,
-                canonical_json(agent.to_wire()) if agent is not None else None,
+                agent.parent_run_id if agent is not None else None,
+                agent.path if agent is not None else None,
+                agent.depth if agent is not None else None,
+                agent.role if agent is not None else None,
+                agent.nickname if agent is not None else None,
             ),
         )
         connection.execute(

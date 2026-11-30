@@ -1,23 +1,27 @@
-"""Structured agent-tree identity, mirroring Codex's SessionSource::SubAgent."""
+"""Structured agent-tree identity persisted with each spawned Thread."""
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 
 
 class AgentIdentity:
-    """Where an agent Thread sits in its tree: parent, path, depth, role, nickname."""
+    """The spawning Run and immutable position of an Agent Thread in its tree."""
 
-    __slots__ = ("parent_thread_id", "path", "depth", "role", "nickname")
+    __slots__ = ("parent_run_id", "parent_thread_id", "path", "depth", "role", "nickname")
 
     def __init__(
         self,
+        parent_run_id: str,
         parent_thread_id: str,
         path: str,
         depth: int,
         role: str | None = None,
         nickname: str | None = None,
     ) -> None:
+        if not isinstance(parent_run_id, str) or not parent_run_id:
+            raise ValueError("agent parent run is invalid")
         if not isinstance(parent_thread_id, str) or not parent_thread_id:
             raise ValueError("agent parent thread is invalid")
         if not isinstance(path, str) or not path:
@@ -27,6 +31,7 @@ class AgentIdentity:
         for value in (role, nickname):
             if value is not None and (not isinstance(value, str) or not value):
                 raise ValueError("agent role and nickname must be non-empty strings")
+        self.parent_run_id = parent_run_id
         self.parent_thread_id = parent_thread_id
         self.path = path
         self.depth = depth
@@ -37,13 +42,23 @@ class AgentIdentity:
         return isinstance(other, AgentIdentity) and self.to_wire() == other.to_wire()
 
     def __hash__(self) -> int:
-        return hash((self.parent_thread_id, self.path, self.depth, self.role, self.nickname))
+        return hash(
+            (
+                self.parent_run_id,
+                self.parent_thread_id,
+                self.path,
+                self.depth,
+                self.role,
+                self.nickname,
+            )
+        )
 
     def __repr__(self) -> str:
         return f"AgentIdentity(path={self.path!r}, depth={self.depth})"
 
     def to_wire(self) -> dict[str, Any]:
         return {
+            "parentRunId": self.parent_run_id,
             "parentThreadId": self.parent_thread_id,
             "path": self.path,
             "depth": self.depth,
@@ -55,9 +70,17 @@ class AgentIdentity:
     def from_wire(cls, value: object) -> AgentIdentity:
         if not isinstance(value, dict):
             raise ValueError("agent identity must be an object")
-        if set(value) != {"parentThreadId", "path", "depth", "role", "nickname"}:
+        if set(value) != {
+            "parentRunId",
+            "parentThreadId",
+            "path",
+            "depth",
+            "role",
+            "nickname",
+        }:
             raise ValueError("agent identity fields are invalid")
         return cls(
+            parent_run_id=str(value["parentRunId"]),
             parent_thread_id=str(value["parentThreadId"]),
             path=str(value["path"]),
             depth=value["depth"],  # type: ignore[arg-type]
@@ -66,4 +89,81 @@ class AgentIdentity:
         )
 
 
-__all__ = ["AgentIdentity"]
+@dataclass(frozen=True, slots=True)
+class AgentThreadSnapshot:
+    """Persisted Agent identity joined with Thread and latest-Run state."""
+
+    thread_id: str
+    title: str | None
+    parent_run_id: str
+    parent_thread_id: str
+    path: str
+    depth: int
+    role: str | None
+    nickname: str | None
+    archived_at: str | None
+    latest_run_id: str | None
+    latest_run_status: str
+    created_at: str
+    updated_at: str
+
+    def __post_init__(self) -> None:
+        AgentIdentity(
+            parent_run_id=self.parent_run_id,
+            parent_thread_id=self.parent_thread_id,
+            path=self.path,
+            depth=self.depth,
+            role=self.role,
+            nickname=self.nickname,
+        )
+        for label, value in (
+            ("Agent Thread ID", self.thread_id),
+            ("Agent latest Run status", self.latest_run_status),
+            ("Agent Thread creation time", self.created_at),
+            ("Agent Thread update time", self.updated_at),
+        ):
+            if not isinstance(value, str) or not value:
+                raise ValueError(f"{label} is invalid")
+        if self.title is not None and (not isinstance(self.title, str) or not self.title):
+            raise ValueError("Agent Thread title is invalid")
+        if self.archived_at is not None and (
+            not isinstance(self.archived_at, str) or not self.archived_at
+        ):
+            raise ValueError("Agent Thread archive time is invalid")
+        if self.latest_run_id is not None and (
+            not isinstance(self.latest_run_id, str) or not self.latest_run_id
+        ):
+            raise ValueError("Agent latest Run ID is invalid")
+        if self.latest_run_status not in {
+            "idle",
+            "queued",
+            "running",
+            "completed",
+            "failed",
+            "cancelled",
+        }:
+            raise ValueError("Agent latest Run status is invalid")
+
+    @property
+    def closed(self) -> bool:
+        return self.archived_at is not None
+
+    def to_wire(self) -> dict[str, Any]:
+        return {
+            "threadId": self.thread_id,
+            "title": self.title,
+            "parentRunId": self.parent_run_id,
+            "parentThreadId": self.parent_thread_id,
+            "taskName": self.path,
+            "depth": self.depth,
+            "role": self.role,
+            "nickname": self.nickname,
+            "archivedAt": self.archived_at,
+            "latestRunId": self.latest_run_id,
+            "status": self.latest_run_status,
+            "createdAt": self.created_at,
+            "updatedAt": self.updated_at,
+        }
+
+
+__all__ = ["AgentIdentity", "AgentThreadSnapshot"]

@@ -115,6 +115,9 @@ describe("Runtime protocol Golden Trace", () => {
       "memory",
       "spawn_agent",
       "wait_agent",
+      "list_agents",
+      "interrupt_agent",
+      "close_agent",
     ]);
   });
 

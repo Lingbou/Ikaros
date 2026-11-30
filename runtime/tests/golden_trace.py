@@ -638,6 +638,7 @@ async def build_production_messages(database_path: Path) -> list[GoldenMessage]:
                 "Golden child",
                 origin="agent",
                 agent=AgentIdentity(
+                    parent_run_id=file_turn.run_id,
                     parent_thread_id=thread.id,
                     path="root/golden-child",
                     depth=1,

@@ -17,6 +17,18 @@ from ikaros_runtime.agent import (
     ContextBuilder,
     ModelInputPlanner,
 )
+from ikaros_runtime.agent.scheduler import AgentCapacityError
+from ikaros_runtime.agent_control import (
+    AGENT_MAX_ACTIVE_PER_RUN,
+    AGENT_MAX_DEPTH_ENV,
+    DEFAULT_AGENT_MAX_DEPTH,
+    MAX_AGENT_MAX_DEPTH,
+    MIN_AGENT_MAX_DEPTH,
+    AgentControlError,
+    AgentControlService,
+    AgentRegistry,
+    agent_depth_limit,
+)
 from ikaros_runtime.cancellation import CancellationToken
 from ikaros_runtime.domain import JournalEvent, JsonObject
 from ikaros_runtime.providers.base import (
@@ -26,20 +38,14 @@ from ikaros_runtime.providers.base import (
     TextDelta,
     ToolCallCompleted,
 )
-from ikaros_runtime.services.subagents import (
-    DEFAULT_SUBAGENT_MAX_DEPTH,
-    MAX_SUBAGENT_MAX_DEPTH,
-    MIN_SUBAGENT_MAX_DEPTH,
-    SUBAGENT_MAX_ACTIVE_PER_RUN,
-    SUBAGENT_MAX_DEPTH_ENV,
-    SubagentError,
-    SubagentService,
-    subagent_depth_limit,
-)
+from ikaros_runtime.services.threads import ThreadService
 from ikaros_runtime.storage import SqliteRuntimeStore
 from ikaros_runtime.storage.context_history import select_context_revision
 from ikaros_runtime.tools import (
+    CloseAgentTool,
     FullAccessPolicy,
+    InterruptAgentTool,
+    ListAgentsTool,
     SpawnAgentTool,
     ToolCall,
     ToolExecutionContext,
@@ -109,7 +115,7 @@ class _NestingProvider:
         latest_user = users[-1] if users else request.messages[0].content
         if tool_results:
             latest = json.loads(tool_results[-1].content)
-            if latest.get("errorCode") == "subagent_depth_limit":
+            if latest.get("errorCode") == "agent_depth_limit":
                 yield TextDelta("depth limit reached")
             else:
                 yield TextDelta(f"finished {latest_user}")
@@ -128,12 +134,54 @@ class _NestingProvider:
         yield ResponseCompleted()
 
 
+class _CapacityProbeProvider:
+    """A parent attempts one spawn while it owns the only scheduler worker."""
+
+    id = "scripted"
+    model_id = "scripted-v1"
+
+    async def stream(
+        self,
+        request: ProviderRequest,
+        *,
+        cancellation: CancellationToken,
+    ) -> AsyncIterator[ProviderEvent]:
+        del cancellation
+        tool_results = [message for message in request.messages if message.role == "tool"]
+        if tool_results:
+            yield TextDelta("capacity probe complete")
+            yield ResponseCompleted()
+            return
+        yield ToolCallCompleted(
+            ToolCall(
+                id="call_capacity_probe",
+                name="spawn_agent",
+                arguments={"message": "child task", "task_name": "capacity child"},
+            )
+        )
+        yield ResponseCompleted()
+
+
 class _RecordingBackend:
-    def __init__(self, spawn_payload: JsonObject, wait_payload: JsonObject) -> None:
+    def __init__(
+        self,
+        spawn_payload: JsonObject,
+        wait_payload: JsonObject,
+        *,
+        list_payload: tuple[JsonObject, ...] = (),
+        interrupt_payload: JsonObject | None = None,
+        close_payload: JsonObject | None = None,
+    ) -> None:
         self.spawn_payload = spawn_payload
         self.wait_payload = wait_payload
+        self.list_payload = list_payload
+        self.interrupt_payload = interrupt_payload or {}
+        self.close_payload = close_payload or {}
         self.spawn_calls: list[dict[str, object]] = []
         self.wait_calls: list[dict[str, object]] = []
+        self.list_calls: list[dict[str, object]] = []
+        self.interrupt_calls: list[dict[str, object]] = []
+        self.close_calls: list[dict[str, object]] = []
 
     async def spawn(self, **kwargs: object) -> JsonObject:
         self.spawn_calls.append(kwargs)
@@ -143,11 +191,23 @@ class _RecordingBackend:
         self.wait_calls.append(kwargs)
         return self.wait_payload
 
+    async def list_agents(self, **kwargs: object) -> tuple[JsonObject, ...]:
+        self.list_calls.append(kwargs)
+        return self.list_payload
+
+    async def interrupt(self, **kwargs: object) -> JsonObject:
+        self.interrupt_calls.append(kwargs)
+        return self.interrupt_payload
+
+    async def close_agent(self, **kwargs: object) -> JsonObject:
+        self.close_calls.append(kwargs)
+        return self.close_payload
+
 
 @dataclass
 class _Harness:
     store: SqliteRuntimeStore
-    service: SubagentService
+    service: AgentControlService
     events: list[JournalEvent]
     loop: AgentLoop
     scheduler: AgentScheduler
@@ -167,9 +227,9 @@ def _setup(
     tmp_path: Path,
     *,
     provider: Any,
-    max_depth: int = DEFAULT_SUBAGENT_MAX_DEPTH,
+    max_depth: int = DEFAULT_AGENT_MAX_DEPTH,
     max_workers: int = 2,
-    max_active_per_run: int = SUBAGENT_MAX_ACTIVE_PER_RUN,
+    max_active_per_run: int = AGENT_MAX_ACTIVE_PER_RUN,
     parent_content: str = "parent task",
 ) -> _Harness:
     store = SqliteRuntimeStore(tmp_path / "state.db")
@@ -180,19 +240,37 @@ def _setup(
     async def publish(event: JournalEvent) -> None:
         events.append(event)
 
-    async def enqueue(run_id: str) -> None:
+    async def enqueue(run_id: str, capacity: Any) -> None:
         enqueued.append(run_id)
-        await runtime["scheduler"].enqueue(run_id)
+        await runtime["scheduler"].enqueue_reserved(run_id, capacity)
 
-    service = SubagentService(
+    def reserve_capacity() -> Any:
+        return runtime["scheduler"].reserve_agent_slot()
+
+    async def cancel_run(run_id: str) -> bool:
+        return await runtime["scheduler"].cancel(run_id)
+
+    threads = ThreadService(store, lambda _value: None)
+    service = AgentControlService(
         store=store,
         publish=publish,
         enqueue=enqueue,
+        reserve_capacity=reserve_capacity,
+        cancel_run=cancel_run,
+        threads=threads,
         max_depth=max_depth,
         max_active_per_run=max_active_per_run,
     )
     executor = ToolExecutor(
-        ToolRegistry([SpawnAgentTool(service), WaitAgentTool(service)]),
+        ToolRegistry(
+            [
+                SpawnAgentTool(service),
+                WaitAgentTool(service),
+                ListAgentsTool(service),
+                InterruptAgentTool(service),
+                CloseAgentTool(service),
+            ]
+        ),
         FullAccessPolicy(),
     )
 
@@ -290,15 +368,15 @@ def _assert_publishes_every_journal_event(harness: _Harness) -> None:
     assert [event.seq for event in harness.events] == [event.seq for event in persisted]
 
 
-def test_subagent_depth_limit_environment() -> None:
-    assert DEFAULT_SUBAGENT_MAX_DEPTH == 2
-    assert MIN_SUBAGENT_MAX_DEPTH == 1
-    assert MAX_SUBAGENT_MAX_DEPTH == 8
-    assert subagent_depth_limit({}) == 2
-    assert subagent_depth_limit({SUBAGENT_MAX_DEPTH_ENV: "3"}) == 3
+def test_agent_depth_limit_environment() -> None:
+    assert DEFAULT_AGENT_MAX_DEPTH == 2
+    assert MIN_AGENT_MAX_DEPTH == 1
+    assert MAX_AGENT_MAX_DEPTH == 8
+    assert agent_depth_limit({}) == 2
+    assert agent_depth_limit({AGENT_MAX_DEPTH_ENV: "3"}) == 3
     for raw in ("0", "9", "not-a-number", ""):
         with pytest.raises(ValueError):
-            subagent_depth_limit({SUBAGENT_MAX_DEPTH_ENV: raw})
+            agent_depth_limit({AGENT_MAX_DEPTH_ENV: raw})
 
 
 @pytest.mark.asyncio
@@ -417,7 +495,8 @@ async def test_parent_cancellation_does_not_cancel_an_accepted_child(tmp_path: P
         child_run_id = str(payload["runId"])
         parent_token.cancel()
         result = await harness.service.wait(
-            thread_id=str(payload["threadId"]),
+            caller_thread_id=harness.parent_thread_id,
+            target=str(payload["threadId"]),
             timeout_ms=2_000,
             cancellation=CancellationToken(),
         )
@@ -446,7 +525,8 @@ async def test_wait_agent_timeout_does_not_cancel_child(tmp_path: Path) -> None:
         thread_id = str(payload["threadId"])
         run_id = str(payload["runId"])
         timed = await harness.service.wait(
-            thread_id=thread_id,
+            caller_thread_id=harness.parent_thread_id,
+            target=thread_id,
             timeout_ms=10,
             cancellation=CancellationToken(),
         )
@@ -454,7 +534,8 @@ async def test_wait_agent_timeout_does_not_cancel_child(tmp_path: Path) -> None:
         assert timed["status"] in {"queued", "running"}
         assert harness.store.run_status(run_id) in {"queued", "running"}
         completed = await harness.service.wait(
-            thread_id=thread_id,
+            caller_thread_id=harness.parent_thread_id,
+            target=thread_id,
             timeout_ms=2_000,
             cancellation=CancellationToken(),
         )
@@ -469,7 +550,7 @@ async def test_spawn_is_idempotent_and_enforces_active_limit(tmp_path: Path) -> 
     harness = _setup(
         tmp_path,
         provider=_DelayDispatchProvider(child_delay=0.5),
-        max_workers=4,
+        max_workers=5,
     )
     try:
         first = await harness.service.spawn(
@@ -491,7 +572,7 @@ async def test_spawn_is_idempotent_and_enforces_active_limit(tmp_path: Path) -> 
         assert harness.enqueued.count(str(first["runId"])) == 1
 
         spawned = [first]
-        for index in range(1, SUBAGENT_MAX_ACTIVE_PER_RUN):
+        for index in range(1, AGENT_MAX_ACTIVE_PER_RUN):
             spawned.append(
                 await harness.service.spawn(
                     parent_run_id=harness.parent_run_id,
@@ -501,7 +582,7 @@ async def test_spawn_is_idempotent_and_enforces_active_limit(tmp_path: Path) -> 
                     cancellation=CancellationToken(),
                 )
             )
-        with pytest.raises(SubagentError) as raised:
+        with pytest.raises(AgentControlError) as raised:
             await harness.service.spawn(
                 parent_run_id=harness.parent_run_id,
                 request_id="item_limit_overflow",
@@ -509,8 +590,355 @@ async def test_spawn_is_idempotent_and_enforces_active_limit(tmp_path: Path) -> 
                 task_name="limit overflow",
                 cancellation=CancellationToken(),
             )
-        assert raised.value.code == "subagent_concurrency_limit"
-        assert len(spawned) == SUBAGENT_MAX_ACTIVE_PER_RUN
+        assert raised.value.code == "agent_concurrency_limit"
+        assert len(spawned) == AGENT_MAX_ACTIVE_PER_RUN
+    finally:
+        await harness.aclose()
+
+
+@pytest.mark.asyncio
+async def test_spawn_replay_bypasses_active_limit_and_capacity(tmp_path: Path) -> None:
+    harness = _setup(
+        tmp_path,
+        provider=_DelayDispatchProvider(child_delay=0.5),
+        max_workers=2,
+        max_active_per_run=1,
+    )
+    try:
+        first = await harness.service.spawn(
+            parent_run_id=harness.parent_run_id,
+            request_id="item_replay_at_limit",
+            message="child task",
+            task_name="replay child",
+            cancellation=CancellationToken(),
+        )
+        await _wait_for_status(harness.store, str(first["runId"]), {"running"})
+
+        replay = await harness.service.spawn(
+            parent_run_id=harness.parent_run_id,
+            request_id="item_replay_at_limit",
+            message="child task",
+            task_name="replay child",
+            cancellation=CancellationToken(),
+        )
+
+        assert replay["threadId"] == first["threadId"]
+        assert replay["runId"] == first["runId"]
+        assert harness.enqueued.count(str(first["runId"])) == 1
+    finally:
+        await harness.aclose()
+
+
+@pytest.mark.asyncio
+async def test_spawn_failure_releases_its_capacity_lease(tmp_path: Path) -> None:
+    harness = _setup(
+        tmp_path,
+        provider=_DelayDispatchProvider(child_delay=0.5),
+        max_workers=2,
+        max_active_per_run=1,
+    )
+    try:
+        first = await harness.service.spawn(
+            parent_run_id=harness.parent_run_id,
+            request_id="item_capacity_holder",
+            message="child task",
+            task_name="capacity holder",
+            cancellation=CancellationToken(),
+        )
+        await _wait_for_status(harness.store, str(first["runId"]), {"running"})
+
+        for index in range(2):
+            with pytest.raises(AgentControlError) as raised:
+                await harness.service.spawn(
+                    parent_run_id=harness.parent_run_id,
+                    request_id=f"item_capacity_failure_{index}",
+                    message="child task",
+                    task_name=f"capacity failure {index}",
+                    cancellation=CancellationToken(),
+                )
+            assert raised.value.code == "agent_concurrency_limit"
+    finally:
+        await harness.aclose()
+
+
+@pytest.mark.asyncio
+async def test_completed_child_releases_scheduler_capacity(tmp_path: Path) -> None:
+    harness = _setup(
+        tmp_path,
+        provider=_DelayDispatchProvider(child_delay=0.1),
+        max_workers=2,
+    )
+    try:
+        payload = await harness.service.spawn(
+            parent_run_id=harness.parent_run_id,
+            request_id="item_capacity_completion",
+            message="child task",
+            task_name="capacity completion",
+            cancellation=CancellationToken(),
+        )
+        run_id = str(payload["runId"])
+        await _wait_for_status(harness.store, run_id, {"running"})
+        assert harness.store.active_agent_child_count(harness.parent_run_id) == 1
+        assert harness.store.agent_parent_run_id_for_child_run(run_id) == harness.parent_run_id
+
+        await _wait_for_status(harness.store, run_id, {"completed"})
+        assert harness.store.active_agent_child_count(harness.parent_run_id) == 0
+        await asyncio.sleep(0)
+
+        lease = harness.scheduler.reserve_agent_slot()
+        assert lease.active
+        lease.release()
+    finally:
+        await harness.aclose()
+
+
+@pytest.mark.asyncio
+async def test_scheduler_close_releases_unbound_agent_capacity(tmp_path: Path) -> None:
+    del tmp_path
+
+    class IdleExecutor:
+        async def run(self, run_id: str, cancellation: CancellationToken) -> None:
+            del run_id, cancellation
+
+        async def cancel(self, run_id: str) -> None:
+            del run_id
+
+        def run_thread_id(self, run_id: str) -> str:
+            return run_id
+
+    scheduler = AgentScheduler(IdleExecutor(), max_workers=1)
+    scheduler.start()
+    lease = scheduler.reserve_agent_slot()
+    assert lease.active
+
+    await scheduler.close()
+
+    assert lease.active is False
+    with pytest.raises(AgentCapacityError):
+        scheduler.reserve_agent_slot()
+
+
+@pytest.mark.asyncio
+async def test_spawn_rejects_when_no_child_worker_capacity_exists(tmp_path: Path) -> None:
+    harness = _setup(tmp_path, provider=_CapacityProbeProvider(), max_workers=1)
+    try:
+        await harness.scheduler.enqueue(harness.parent_run_id)
+        await _wait_for_status(harness.store, harness.parent_run_id, {"completed"})
+        assert harness.store.run_status(harness.parent_run_id) == "completed"
+        assert harness.store.agent_threads_in_root(
+            root_thread_id=harness.parent_thread_id,
+            include_closed=True,
+        ) == ()
+        row = harness.store._connection.execute(
+            """
+            SELECT data_json FROM items
+            WHERE run_id = ? AND kind = 'tool_result'
+            ORDER BY ordinal DESC LIMIT 1
+            """,
+            (harness.parent_run_id,),
+        ).fetchone()
+        assert row is not None
+        payload = json.loads(str(row["data_json"]))
+        assert payload["result"]["errorCode"] == "agent_capacity_limit"
+    finally:
+        await harness.aclose()
+
+
+@pytest.mark.asyncio
+async def test_registry_resolves_persisted_paths_and_rejects_ambiguous_nicknames(
+    tmp_path: Path,
+) -> None:
+    harness = _setup(
+        tmp_path,
+        provider=_DelayDispatchProvider(child_delay=0.3),
+        max_workers=4,
+    )
+    try:
+        first = await harness.service.spawn(
+            parent_run_id=harness.parent_run_id,
+            request_id="item_named_one",
+            message="child task",
+            task_name="Same Nickname",
+            cancellation=CancellationToken(),
+        )
+        second = await harness.service.spawn(
+            parent_run_id=harness.parent_run_id,
+            request_id="item_named_two",
+            message="child task",
+            task_name="Same Nickname",
+            cancellation=CancellationToken(),
+        )
+        assert first["taskName"] == "root/same-nickname"
+        assert second["taskName"] == "root/same-nickname-2"
+
+        registry = AgentRegistry(harness.store)
+        live = registry.list_live(
+            caller_thread_id=harness.parent_thread_id,
+            path_prefix=None,
+        )
+        assert {record.thread_id for record in live} == {
+            str(first["threadId"]),
+            str(second["threadId"]),
+        }
+        assert registry.resolve(
+            caller_thread_id=harness.parent_thread_id,
+            target=str(first["threadId"]),
+        ).path == first["taskName"]
+        assert registry.resolve(
+            caller_thread_id=harness.parent_thread_id,
+            target="same-nickname-2",
+        ).thread_id == second["threadId"]
+        with pytest.raises(AgentControlError) as ambiguous:
+            registry.resolve(
+                caller_thread_id=harness.parent_thread_id,
+                target="Same Nickname",
+            )
+        assert ambiguous.value.code == "agent_target_ambiguous"
+        with pytest.raises(AgentControlError) as self_target:
+            registry.resolve(
+                caller_thread_id=str(first["threadId"]),
+                target=str(first["threadId"]),
+            )
+        assert self_target.value.code == "agent_self_target"
+    finally:
+        await harness.aclose()
+
+
+@pytest.mark.asyncio
+async def test_agent_registry_survives_store_reopen(tmp_path: Path) -> None:
+    database_path = tmp_path / "state.db"
+    harness = _setup(
+        tmp_path,
+        provider=_DelayDispatchProvider(child_delay=0),
+        max_workers=2,
+    )
+    payload = await harness.service.spawn(
+        parent_run_id=harness.parent_run_id,
+        request_id="item_reopen_registry",
+        message="child task",
+        task_name="persisted child",
+        cancellation=CancellationToken(),
+    )
+    await _wait_for_status(harness.store, str(payload["runId"]), {"completed"})
+    harness.service.close()
+    await harness.scheduler.close()
+    harness.store.close()
+
+    reopened = SqliteRuntimeStore(database_path)
+    try:
+        registry = AgentRegistry(reopened)
+        live = registry.list_live(
+            caller_thread_id=harness.parent_thread_id,
+            path_prefix=None,
+        )
+        assert [record.thread_id for record in live] == [str(payload["threadId"])]
+        assert live[0].latest_run_status == "completed"
+        assert live[0].parent_run_id == harness.parent_run_id
+        assert (
+            reopened.agent_parent_run_id_for_child_run(str(payload["runId"]))
+            == harness.parent_run_id
+        )
+        assert registry.resolve(
+            caller_thread_id=harness.parent_thread_id,
+            target="root/persisted-child",
+        ).thread_id == payload["threadId"]
+        assert registry.resolve(
+            caller_thread_id=harness.parent_thread_id,
+            target="persisted-child",
+        ).thread_id == payload["threadId"]
+        assert registry.resolve(
+            caller_thread_id=harness.parent_thread_id,
+            target="persisted child",
+        ).thread_id == payload["threadId"]
+    finally:
+        reopened.close()
+
+
+@pytest.mark.asyncio
+async def test_interrupt_agent_cancels_run_without_closing_thread(tmp_path: Path) -> None:
+    harness = _setup(
+        tmp_path,
+        provider=_DelayDispatchProvider(child_delay=0.5),
+        max_workers=2,
+    )
+    try:
+        payload = await harness.service.spawn(
+            parent_run_id=harness.parent_run_id,
+            request_id="item_interrupt",
+            message="child task",
+            task_name="interrupt child",
+            cancellation=CancellationToken(),
+        )
+        run_id = str(payload["runId"])
+        await _wait_for_status(harness.store, run_id, {"running"})
+        interrupted = await harness.service.interrupt(
+            caller_thread_id=harness.parent_thread_id,
+            target=str(payload["threadId"]),
+        )
+        assert interrupted["previousStatus"] == "running"
+        assert interrupted["interrupted"] is True
+        await _wait_for_status(harness.store, run_id, {"cancelled"})
+        record = AgentRegistry(harness.store).get(str(payload["threadId"]))
+        assert record is not None and record.closed is False
+    finally:
+        await harness.aclose()
+
+
+@pytest.mark.asyncio
+async def test_close_agent_cancels_and_archives_the_whole_subtree(tmp_path: Path) -> None:
+    harness = _setup(
+        tmp_path,
+        provider=_DelayDispatchProvider(child_delay=0.5),
+        max_workers=4,
+    )
+    try:
+        child = await harness.service.spawn(
+            parent_run_id=harness.parent_run_id,
+            request_id="item_close_child",
+            message="child task",
+            task_name="close child",
+            cancellation=CancellationToken(),
+        )
+        grandchild = await harness.service.spawn(
+            parent_run_id=str(child["runId"]),
+            request_id="item_close_grandchild",
+            message="child task",
+            task_name="close grandchild",
+            cancellation=CancellationToken(),
+        )
+        await _wait_for_status(harness.store, str(child["runId"]), {"running"})
+        await _wait_for_status(harness.store, str(grandchild["runId"]), {"running"})
+
+        closed = await harness.service.close_agent(
+            caller_thread_id=harness.parent_thread_id,
+            target=str(child["threadId"]),
+        )
+        assert set(closed["closedAgentIds"]) == {
+            str(child["threadId"]),
+            str(grandchild["threadId"]),
+        }
+        assert harness.store.run_status(str(child["runId"])) == "cancelled"
+        assert harness.store.run_status(str(grandchild["runId"])) == "cancelled"
+        registry = AgentRegistry(harness.store)
+        assert registry.list_live(
+            caller_thread_id=harness.parent_thread_id,
+            path_prefix=None,
+        ) == ()
+        assert registry.get(str(child["threadId"])).closed  # type: ignore[union-attr]
+        assert registry.get(str(grandchild["threadId"])).closed  # type: ignore[union-attr]
+        with pytest.raises(AgentControlError) as closed_error:
+            registry.resolve(
+                caller_thread_id=harness.parent_thread_id,
+                target=str(child["threadId"]),
+            )
+        assert closed_error.value.code == "agent_closed"
+
+        repeated = await harness.service.close_agent(
+            caller_thread_id=harness.parent_thread_id,
+            target=str(child["threadId"]),
+        )
+        assert repeated["closedAgentIds"] == []
+        assert repeated["alreadyClosed"] is True
     finally:
         await harness.aclose()
 
@@ -567,13 +995,15 @@ async def test_agent_tools_validate_arguments_and_return_receipts() -> None:
 
     wait = WaitAgentTool(backend)
     waited = await wait.execute(
-        ToolCall("call_wait", "wait_agent", {"threadId": "thread_child"}),
+        ToolCall("call_wait", "wait_agent", {"target": "thread_child"}),
         cancellation=CancellationToken(),
         context=context,
     )
     assert waited.ok
     assert waited.output == "done"
     assert backend.wait_calls[-1]["timeout_ms"] == 30_000
+    assert backend.wait_calls[-1]["caller_thread_id"] == "thread_parent"
+    assert backend.wait_calls[-1]["target"] == "thread_child"
     assert waited.details["status"] == "completed"
 
 
@@ -605,59 +1035,118 @@ async def test_agent_notice_content_escapes_wrapper_markers(tmp_path: Path) -> N
         await harness.aclose()
 
 
-def test_tool_registry_contains_spawn_and_wait_once(tmp_path: Path) -> None:
-    store = SqliteRuntimeStore(tmp_path / "state.db")
-    try:
-        async def publish(event: JournalEvent) -> None:
-            del event
-
-        service = SubagentService(store=store, publish=publish)
-        registry = ToolRegistry([SpawnAgentTool(service), WaitAgentTool(service)])
-        assert tuple(definition.name for definition in registry.definitions) == (
-            "spawn_agent",
-            "wait_agent",
-        )
-        assert registry.definitions[0].mutating is True
-        assert registry.definitions[1].mutating is False
-    finally:
-        store.close()
-
-
 @pytest.mark.asyncio
-async def test_spawn_tool_reports_child_unavailable_without_scheduler(tmp_path: Path) -> None:
-    store = SqliteRuntimeStore(tmp_path / "state.db")
-    try:
-        async def publish(event: JournalEvent) -> None:
-            del event
+async def test_agent_control_tools_validate_and_project_results() -> None:
+    backend = _RecordingBackend(
+        {},
+        {},
+        list_payload=(
+            {
+                "threadId": "thread_child",
+                "taskName": "root/child",
+                "status": "running",
+            },
+        ),
+        interrupt_payload={
+            "threadId": "thread_child",
+            "taskName": "root/child",
+            "previousStatus": "running",
+            "interrupted": True,
+        },
+        close_payload={
+            "threadId": "thread_child",
+            "closedAgentIds": ["thread_child", "thread_grandchild"],
+            "alreadyClosed": False,
+        },
+    )
+    context = ToolExecutionContext("run_parent", 1, "item_control", "thread_parent", None)
 
-        service = SubagentService(store=store, publish=publish)
-        thread, _event = store.create_thread("Parent")
-        turn = prepare_turn(
-            store,
-            thread_id=thread.id,
-            branch_id=thread.default_branch_id,
-            content="parent task",
-            provider_id="scripted",
-            model_id="scripted-v1",
-            tools=(),
-        )
-        tool = SpawnAgentTool(service)
-        result = await tool.execute(
-            ToolCall(
-                "call_spawn",
-                "spawn_agent",
-                {"message": "child", "task_name": "child"},
-            ),
-            cancellation=CancellationToken(),
-            context=ToolExecutionContext(
-                turn.run_id,
-                1,
-                "item_spawn",
-                thread.id,
-                None,
-            ),
-        )
-        assert not result.ok
-        assert result.details["errorCode"] == "subagent_unavailable"
-    finally:
-        store.close()
+    listed = await ListAgentsTool(backend).execute(
+        ToolCall("call_list", "list_agents", {"pathPrefix": " root/child "}),
+        cancellation=CancellationToken(),
+        context=context,
+    )
+    assert listed.ok
+    assert json.loads(listed.output) == {
+        "agents": [
+            {
+                "threadId": "thread_child",
+                "taskName": "root/child",
+                "status": "running",
+            }
+        ]
+    }
+    assert listed.details == {"count": 1}
+    assert backend.list_calls[-1] == {
+        "caller_thread_id": "thread_parent",
+        "path_prefix": "root/child",
+    }
+
+    interrupted = await InterruptAgentTool(backend).execute(
+        ToolCall("call_interrupt", "interrupt_agent", {"target": " thread_child "}),
+        cancellation=CancellationToken(),
+        context=context,
+    )
+    assert interrupted.ok
+    assert interrupted.details == {
+        "threadId": "thread_child",
+        "taskName": "root/child",
+        "previousStatus": "running",
+        "interrupted": True,
+    }
+    assert backend.interrupt_calls[-1] == {
+        "caller_thread_id": "thread_parent",
+        "target": "thread_child",
+    }
+
+    closed = await CloseAgentTool(backend).execute(
+        ToolCall("call_close", "close_agent", {"target": "root/child"}),
+        cancellation=CancellationToken(),
+        context=context,
+    )
+    assert closed.ok
+    assert closed.details == {
+        "threadId": "thread_child",
+        "closedCount": 2,
+        "alreadyClosed": False,
+    }
+    assert backend.close_calls[-1] == {
+        "caller_thread_id": "thread_parent",
+        "target": "root/child",
+    }
+
+    invalid = await CloseAgentTool(backend).execute(
+        ToolCall("call_close_invalid", "close_agent", {"target": "   "}),
+        cancellation=CancellationToken(),
+        context=context,
+    )
+    assert invalid.ok is False
+    assert invalid.details["errorCode"] == "invalid_arguments"
+    assert len(backend.close_calls) == 1
+
+
+def test_tool_registry_contains_agent_control_surface_once() -> None:
+    backend = _RecordingBackend({}, {})
+    registry = ToolRegistry(
+        [
+            SpawnAgentTool(backend),
+            WaitAgentTool(backend),
+            ListAgentsTool(backend),
+            InterruptAgentTool(backend),
+            CloseAgentTool(backend),
+        ]
+    )
+    assert tuple(definition.name for definition in registry.definitions) == (
+        "spawn_agent",
+        "wait_agent",
+        "list_agents",
+        "interrupt_agent",
+        "close_agent",
+    )
+    assert [definition.mutating for definition in registry.definitions] == [
+        True,
+        False,
+        False,
+        True,
+        True,
+    ]

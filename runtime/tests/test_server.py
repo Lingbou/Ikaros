@@ -2942,8 +2942,11 @@ async def test_openai_fake_endpoint_runs_the_production_file_tool_chain(
             "grep": {"pattern"},
             "list": set(),
             "memory": {"action"},
-                "spawn_agent": {"message", "task_name"},
-                "wait_agent": {"threadId"},
+            "spawn_agent": {"message", "task_name"},
+            "wait_agent": {"target"},
+            "list_agents": set(),
+            "interrupt_agent": {"target"},
+            "close_agent": {"target"},
         }
         for request in endpoint.requests:
             definitions = {
@@ -5644,7 +5647,7 @@ async def test_jsonrpc_cancel_queued_run_never_executes_provider_and_replays_onc
             {
                 "threadId": thread["id"],
                 "branchId": thread["defaultBranchId"],
-                "content": "hold-active-" + ("x" * 8000),
+                "content": "hold-active-" + ("x" * 4000),
                 "providerId": "scripted",
                 "modelId": "scripted-v1",
             },
@@ -5737,7 +5740,7 @@ async def test_runtime_shutdown_settles_active_and_queued_runs_without_recovery(
             {
                 "threadId": thread["id"],
                 "branchId": thread["defaultBranchId"],
-                "content": "shutdown-active-" + ("x" * 8000),
+                "content": "shutdown-active-" + ("x" * 4000),
                 "providerId": "scripted",
                 "modelId": "scripted-v1",
             },

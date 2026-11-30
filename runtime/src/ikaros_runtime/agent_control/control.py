@@ -1,0 +1,514 @@
+"""Agent lifecycle orchestration over persisted Thread and Run projections."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import re
+from collections.abc import Awaitable, Callable, Mapping
+from typing import Any, Protocol
+
+from ..agent.scheduler import AgentCapacityError, AgentCapacityLease
+from ..agent_constants import AGENT_TASK_NAME_MAX_CHARS, MAX_WAIT_AGENT_TIMEOUT_MS
+from ..agent_identity import AgentIdentity, AgentThreadSnapshot
+from ..agent_notice import AGENT_NOTICE_STATUSES
+from ..cancellation import CancellationToken
+from ..domain import CommandOutcome, JsonObject
+from ..run_input import RunConfig
+from ..storage.store import SqliteRuntimeStore
+from .models import AgentControlError
+from .registry import AgentRegistry
+
+EnqueueRun = Callable[[str, AgentCapacityLease], Awaitable[None]]
+PublishEvent = Callable[[Any], Awaitable[None]]
+ReserveCapacity = Callable[[], AgentCapacityLease]
+CancelRun = Callable[[str], Awaitable[bool]]
+
+AGENT_MAX_DEPTH_ENV = "IKAROS_SUBAGENT_MAX_DEPTH"
+DEFAULT_AGENT_MAX_DEPTH = 2
+MIN_AGENT_MAX_DEPTH = 1
+MAX_AGENT_MAX_DEPTH = 8
+AGENT_MAX_ACTIVE_PER_RUN = 4
+DEFAULT_CLOSE_TIMEOUT_SECONDS = 10.0
+
+
+class ThreadArchiver(Protocol):
+    def archive(self, params: dict[str, Any]) -> CommandOutcome: ...
+
+
+def agent_depth_limit(environment: Mapping[str, str] | None = None) -> int:
+    """Read and validate the configured nesting limit for child Runs."""
+
+    source = os.environ if environment is None else environment
+    raw = source.get(AGENT_MAX_DEPTH_ENV)
+    if raw is None:
+        return DEFAULT_AGENT_MAX_DEPTH
+    try:
+        value = int(raw.strip())
+    except ValueError:
+        raise ValueError(
+            f"{AGENT_MAX_DEPTH_ENV} must be an integer between "
+            f"{MIN_AGENT_MAX_DEPTH} and {MAX_AGENT_MAX_DEPTH}"
+        ) from None
+    if not MIN_AGENT_MAX_DEPTH <= value <= MAX_AGENT_MAX_DEPTH:
+        raise ValueError(
+            f"{AGENT_MAX_DEPTH_ENV} must be an integer between "
+            f"{MIN_AGENT_MAX_DEPTH} and {MAX_AGENT_MAX_DEPTH}"
+        )
+    return value
+
+
+def _agent_slug(value: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-")[:40]
+    return slug or "agent"
+
+
+class AgentControlService:
+    """Own spawn, status, wait, interrupt, and close for one Agent tree."""
+
+    def __init__(
+        self,
+        *,
+        store: SqliteRuntimeStore,
+        publish: PublishEvent,
+        enqueue: EnqueueRun,
+        reserve_capacity: ReserveCapacity,
+        cancel_run: CancelRun,
+        threads: ThreadArchiver,
+        registry: AgentRegistry | None = None,
+        max_depth: int | None = None,
+        max_active_per_run: int = AGENT_MAX_ACTIVE_PER_RUN,
+        close_timeout_seconds: float = DEFAULT_CLOSE_TIMEOUT_SECONDS,
+    ) -> None:
+        resolved_depth = agent_depth_limit() if max_depth is None else max_depth
+        if (
+            isinstance(resolved_depth, bool)
+            or not isinstance(resolved_depth, int)
+            or not MIN_AGENT_MAX_DEPTH <= resolved_depth <= MAX_AGENT_MAX_DEPTH
+        ):
+            raise ValueError(
+                f"max_depth must be an integer between "
+                f"{MIN_AGENT_MAX_DEPTH} and {MAX_AGENT_MAX_DEPTH}"
+            )
+        if (
+            isinstance(max_active_per_run, bool)
+            or not isinstance(max_active_per_run, int)
+            or max_active_per_run < 1
+        ):
+            raise ValueError("max_active_per_run must be a positive integer")
+        if close_timeout_seconds <= 0:
+            raise ValueError("close_timeout_seconds must be positive")
+        self._store = store
+        self._registry = registry or AgentRegistry(store)
+        self._publish = publish
+        self._enqueue = enqueue
+        self._reserve_capacity = reserve_capacity
+        self._cancel_run = cancel_run
+        self._threads = threads
+        self._max_depth = resolved_depth
+        self._max_active_per_run = max_active_per_run
+        self._close_timeout_seconds = close_timeout_seconds
+        self._spawn_lock = asyncio.Lock()
+        self._terminal_events: dict[str, asyncio.Event] = {}
+
+    @property
+    def max_depth(self) -> int:
+        return self._max_depth
+
+    def depth(self, run_id: str) -> int:
+        thread_id = self._store.get_run(run_id).thread_id
+        identity = self._store.agent_identity(thread_id)
+        return identity.depth if identity is not None else 0
+
+    def read_thread(self, **kwargs: Any) -> JsonObject:
+        payload = self._store.read_thread_slice(**kwargs)
+        thread = payload.get("thread")
+        if not isinstance(thread, dict):
+            return payload
+        thread_id = thread.get("id")
+        if not isinstance(thread_id, str):
+            return payload
+        record = self._registry.get(thread_id)
+        if record is None or record.latest_run_status not in {"queued", "running"}:
+            return payload
+        annotated: JsonObject = dict(payload)
+        annotated_thread: JsonObject = dict(thread)
+        annotated_thread["activeRun"] = {
+            "id": record.latest_run_id,
+            "status": record.latest_run_status,
+        }
+        annotated_thread["notice"] = (
+            f"Thread has an active Run {record.latest_run_id} "
+            f"(status: {record.latest_run_status}); use wait_agent or read again later."
+        )
+        annotated["thread"] = annotated_thread
+        return annotated
+
+    async def notify_run_terminal(self, run_id: str, status: str) -> None:
+        if status not in AGENT_NOTICE_STATUSES:
+            raise ValueError("Agent notice status is invalid")
+        try:
+            event = self._store.record_agent_notice(
+                run_id,
+                status,
+                parent_run_id=self._store.agent_parent_run_id_for_child_run(run_id),
+            )
+            wait_event = self._terminal_events.get(run_id)
+            if wait_event is not None:
+                wait_event.set()
+            if event is not None:
+                await self._publish(event)
+        finally:
+            self._release_run(run_id)
+
+    async def spawn(
+        self,
+        *,
+        parent_run_id: str,
+        request_id: str,
+        message: str,
+        task_name: str,
+        cancellation: CancellationToken,
+    ) -> JsonObject:
+        cancellation.raise_if_cancelled()
+        async with self._spawn_lock:
+            cancellation.raise_if_cancelled()
+            return await self._spawn_locked(
+                parent_run_id=parent_run_id,
+                request_id=request_id,
+                message=message,
+                task_name=task_name,
+                cancellation=cancellation,
+            )
+
+    async def _spawn_locked(
+        self,
+        *,
+        parent_run_id: str,
+        request_id: str,
+        message: str,
+        task_name: str,
+        cancellation: CancellationToken,
+    ) -> JsonObject:
+        if not message.strip():
+            raise AgentControlError("invalid_arguments", "message must be non-empty")
+        if not task_name.strip() or len(task_name) > AGENT_TASK_NAME_MAX_CHARS:
+            raise AgentControlError("invalid_arguments", "task_name is invalid")
+        parent_config = self._store.get_run_config(parent_run_id)
+        child_title = task_name.strip()
+        request_key = f"subagent-thread:{request_id}"
+        existing = self._registry.get_by_client_request_id(request_key)
+        if existing is not None:
+            if (
+                existing.parent_thread_id != parent_config.thread_id
+                or existing.nickname != child_title
+            ):
+                raise AgentControlError(
+                    "agent_request_conflict",
+                    "Spawn request ID was already used for a different child Agent",
+                )
+            if existing.latest_run_id is not None:
+                return self._payload(existing, timed_out=False)
+
+        parent_identity = self._store.agent_identity(parent_config.thread_id)
+        parent_depth = parent_identity.depth if parent_identity is not None else 0
+        if existing is None and parent_depth >= self._max_depth:
+            raise AgentControlError(
+                "agent_depth_limit",
+                f"Agent depth limit reached (max {self._max_depth}); "
+                f"this Run is already at depth {parent_depth}.",
+            )
+        child_depth = parent_depth + 1
+        try:
+            capacity = self._reserve_capacity()
+        except AgentCapacityError as error:
+            raise AgentControlError("agent_capacity_limit", str(error)) from error
+        try:
+            return await self._spawn_non_blocking(
+                parent_run_id=parent_run_id,
+                request_id=request_id,
+                message=message,
+                child_title=child_title,
+                child_depth=child_depth,
+                parent_config=parent_config,
+                existing=existing,
+                capacity=capacity,
+                cancellation=cancellation,
+            )
+        except BaseException:
+            capacity.release()
+            raise
+
+    async def list_agents(
+        self,
+        *,
+        caller_thread_id: str,
+        path_prefix: str | None,
+    ) -> tuple[JsonObject, ...]:
+        records = self._registry.list_live(
+            caller_thread_id=caller_thread_id,
+            path_prefix=path_prefix,
+        )
+        return tuple(record.to_wire() for record in records)
+
+    async def wait(
+        self,
+        *,
+        caller_thread_id: str,
+        target: str,
+        timeout_ms: int,
+        cancellation: CancellationToken,
+    ) -> JsonObject:
+        if timeout_ms < 1 or timeout_ms > MAX_WAIT_AGENT_TIMEOUT_MS:
+            raise AgentControlError(
+                "invalid_timeout",
+                f"timeoutMs must be between 1 and {MAX_WAIT_AGENT_TIMEOUT_MS}",
+            )
+        record = self._registry.resolve(
+            caller_thread_id=caller_thread_id,
+            target=target,
+            include_closed=True,
+        )
+        if record.latest_run_id is None:
+            return self._payload(record, timed_out=False)
+        status = record.latest_run_status
+        if status in {"completed", "failed", "cancelled", "idle"}:
+            return self._payload(record, timed_out=False)
+        terminal = await self._wait_for_run_terminal(
+            record.latest_run_id,
+            timeout_ms=timeout_ms,
+            cancellation=cancellation,
+        )
+        current = self._registry.get(record.thread_id) or record
+        return self._payload(current, timed_out=not terminal)
+
+    async def interrupt(
+        self,
+        *,
+        caller_thread_id: str,
+        target: str,
+    ) -> JsonObject:
+        record = self._registry.resolve(
+            caller_thread_id=caller_thread_id,
+            target=target,
+        )
+        previous_status = record.latest_run_status
+        interrupted = False
+        if record.latest_run_id is not None and previous_status in {"queued", "running"}:
+            interrupted = await self._cancel_run(record.latest_run_id)
+        return {
+            **record.to_wire(),
+            "previousStatus": previous_status,
+            "interrupted": interrupted,
+        }
+
+    async def close_agent(
+        self,
+        *,
+        caller_thread_id: str,
+        target: str,
+    ) -> JsonObject:
+        record = self._registry.resolve(
+            caller_thread_id=caller_thread_id,
+            target=target,
+            include_closed=True,
+        )
+        previous_status = record.latest_run_status
+        subtree = self._registry.subtree(record.thread_id)
+        active_run_ids = tuple(
+            candidate.latest_run_id
+            for candidate in subtree
+            if candidate.latest_run_id is not None
+            and candidate.latest_run_status in {"queued", "running"}
+        )
+        for run_id in active_run_ids:
+            await self._cancel_run(run_id)
+        if active_run_ids:
+            terminal = await asyncio.gather(
+                *(
+                    self._wait_for_run_terminal(run_id, timeout_ms=0, cancellation=None)
+                    for run_id in active_run_ids
+                )
+            )
+            if not all(terminal):
+                raise AgentControlError(
+                    "agent_close_timeout",
+                    "Timed out waiting for the Agent subtree to settle before closing",
+                )
+        closed_ids: list[str] = []
+        for candidate in subtree:
+            if candidate.closed:
+                continue
+            outcome = self._threads.archive({"threadId": candidate.thread_id})
+            for event in outcome.events_after_ack:
+                await self._publish(event)
+            closed_ids.append(candidate.thread_id)
+        return {
+            "threadId": record.thread_id,
+            "target": record.to_wire(),
+            "previousStatus": previous_status,
+            "closedAgentIds": closed_ids,
+            "alreadyClosed": not closed_ids and record.closed,
+        }
+
+    def close(self) -> None:
+        for event in self._terminal_events.values():
+            event.set()
+        self._terminal_events.clear()
+
+    async def _spawn_non_blocking(
+        self,
+        *,
+        parent_run_id: str,
+        request_id: str,
+        message: str,
+        child_title: str,
+        child_depth: int,
+        parent_config: RunConfig,
+        existing: AgentThreadSnapshot | None,
+        capacity: AgentCapacityLease,
+        cancellation: CancellationToken,
+    ) -> JsonObject:
+        if existing is None:
+            active_count = self._store.active_agent_child_count(parent_run_id)
+            if active_count >= self._max_active_per_run:
+                raise AgentControlError(
+                    "agent_concurrency_limit",
+                    f"Run already has {active_count} live child Agents "
+                    f"(max {self._max_active_per_run}); wait for one to settle first.",
+                )
+            identity = self._child_identity(
+                parent_run_id=parent_run_id,
+                parent_thread_id=parent_config.thread_id,
+                task_name=child_title,
+                depth=child_depth,
+            )
+            cancellation.raise_if_cancelled()
+            thread, created_event, created = self._store.create_thread_once(
+                child_title,
+                f"subagent-thread:{request_id}",
+                workspace=parent_config.workspace,
+                origin="agent",
+                agent=identity,
+            )
+            if created:
+                await self._publish(created_event)
+        else:
+            if existing.closed:
+                raise AgentControlError("agent_closed", "Agent is closed")
+            thread = self._store.get_thread(existing.thread_id).thread
+        prepared = self._store.prepare_turn(
+            thread_id=thread.id,
+            branch_id=thread.default_branch_id,
+            content=message,
+            run_config_template=parent_config.template,
+            client_request_id=f"subagent-turn:{request_id}",
+        )
+        if not prepared.newly_created:
+            capacity.release()
+            return self._payload(
+                self._registry.get(thread.id) or self._require_record(thread.id),
+                timed_out=False,
+            )
+        for event in prepared.initial_events:
+            await self._publish(event)
+        self._terminal_events[prepared.run_id] = asyncio.Event()
+        try:
+            await self._enqueue(prepared.run_id, capacity)
+        except Exception as error:
+            capacity.release()
+            self._release_run(prepared.run_id)
+            raise AgentControlError(
+                "agent_unavailable",
+                f"Failed to enqueue child Agent Run: {error}",
+            ) from error
+        return self._payload(
+            self._registry.get(thread.id) or self._require_record(thread.id),
+            timed_out=False,
+        )
+
+    def _child_identity(
+        self,
+        *,
+        parent_run_id: str,
+        parent_thread_id: str,
+        task_name: str,
+        depth: int,
+    ) -> AgentIdentity:
+        parent = self._store.agent_identity(parent_thread_id)
+        parent_path = parent.path if parent is not None else "root"
+        path = self._store.unique_agent_path(f"{parent_path}/{_agent_slug(task_name)}")
+        return AgentIdentity(
+            parent_run_id=parent_run_id,
+            parent_thread_id=parent_thread_id,
+            path=path,
+            depth=depth,
+            role="worker",
+            nickname=task_name,
+        )
+
+    def _payload(self, record: AgentThreadSnapshot, *, timed_out: bool) -> JsonObject:
+        payload = record.to_wire()
+        run_id = record.latest_run_id
+        payload["runId"] = run_id or ""
+        payload["summary"] = self._store.final_assistant_message_for_run(run_id) if run_id else ""
+        payload["timedOut"] = timed_out
+        return payload
+
+    def _release_run(self, run_id: str) -> None:
+        wait_event = self._terminal_events.pop(run_id, None)
+        if wait_event is not None:
+            wait_event.set()
+
+    async def _wait_for_run_terminal(
+        self,
+        run_id: str,
+        *,
+        timeout_ms: int,
+        cancellation: CancellationToken | None,
+    ) -> bool:
+        try:
+            status = self._store.run_status(run_id)
+        except LookupError:
+            raise AgentControlError("agent_not_found", "Agent Run was not found") from None
+        if status in {"completed", "failed", "cancelled"}:
+            return True
+        event = self._terminal_events.setdefault(run_id, asyncio.Event())
+        notification = asyncio.create_task(event.wait())
+        cancel_wait = asyncio.create_task(cancellation.wait()) if cancellation else None
+        try:
+            waiters: set[asyncio.Task[Any]] = {notification}
+            if cancel_wait is not None:
+                waiters.add(cancel_wait)
+            timeout = self._close_timeout_seconds if timeout_ms == 0 else timeout_ms / 1000
+            await asyncio.wait(
+                waiters,
+                timeout=timeout,
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            if cancellation is not None:
+                cancellation.raise_if_cancelled()
+            return self._store.run_status(run_id) in {"completed", "failed", "cancelled"}
+        finally:
+            notification.cancel()
+            if cancel_wait is not None:
+                cancel_wait.cancel()
+                await asyncio.gather(cancel_wait, return_exceptions=True)
+            await asyncio.gather(notification, return_exceptions=True)
+
+    def _require_record(self, thread_id: str) -> AgentThreadSnapshot:
+        record = self._registry.get(thread_id)
+        if record is None:
+            raise AgentControlError("agent_not_found", "Agent Thread was not found")
+        return record
+
+
+__all__ = [
+    "AgentControlService",
+    "DEFAULT_AGENT_MAX_DEPTH",
+    "MIN_AGENT_MAX_DEPTH",
+    "MAX_AGENT_MAX_DEPTH",
+    "AGENT_MAX_ACTIVE_PER_RUN",
+    "AGENT_MAX_DEPTH_ENV",
+    "agent_depth_limit",
+]
