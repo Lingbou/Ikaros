@@ -30,6 +30,7 @@ from ikaros_runtime.agent_control import (
     AgentRegistry,
     agent_depth_limit,
 )
+from ikaros_runtime.agent_control.sqlite_adapter import sqlite_agent_control_ports
 from ikaros_runtime.cancellation import CancellationToken
 from ikaros_runtime.domain import JournalEvent, JsonObject
 from ikaros_runtime.providers.base import (
@@ -314,7 +315,7 @@ def _setup(
 
     threads = ThreadService(store, lambda _value: None)
     service = AgentControlService(
-        store=store,
+        ports=sqlite_agent_control_ports(store),
         publish=publish,
         enqueue=enqueue,
         reserve_capacity=reserve_capacity,
@@ -914,7 +915,7 @@ async def test_registry_resolves_persisted_paths_and_rejects_ambiguous_nicknames
         assert first["taskName"] == "root/same-nickname"
         assert second["taskName"] == "root/same-nickname-2"
 
-        registry = AgentRegistry(harness.store)
+        registry = AgentRegistry(sqlite_agent_control_ports(harness.store).graph)
         live = registry.list_live(
             caller_thread_id=harness.parent_thread_id,
             path_prefix=None,
@@ -969,7 +970,7 @@ async def test_agent_registry_survives_store_reopen(tmp_path: Path) -> None:
 
     reopened = SqliteRuntimeStore(database_path)
     try:
-        registry = AgentRegistry(reopened)
+        registry = AgentRegistry(sqlite_agent_control_ports(reopened).graph)
         live = registry.list_live(
             caller_thread_id=harness.parent_thread_id,
             path_prefix=None,
@@ -1144,7 +1145,7 @@ async def test_followup_task_starts_work_and_resumes_closed_agent(tmp_path: Path
             caller_thread_id=harness.parent_thread_id,
             target=thread_id,
         )
-        assert AgentRegistry(harness.store).get(thread_id).closed  # type: ignore[union-attr]
+        assert AgentRegistry(sqlite_agent_control_ports(harness.store).graph).get(thread_id).closed  # type: ignore[union-attr]
 
         resumed = await harness.service.followup_task(
             caller_thread_id=harness.parent_thread_id,
@@ -1156,7 +1157,7 @@ async def test_followup_task_starts_work_and_resumes_closed_agent(tmp_path: Path
         )
         assert resumed["threadId"] == thread_id
         await _wait_for_status(harness.store, str(resumed["runId"]), {"completed"})
-        reopened = AgentRegistry(harness.store).get(thread_id)
+        reopened = AgentRegistry(sqlite_agent_control_ports(harness.store).graph).get(thread_id)
         assert reopened is not None and reopened.closed is False
         assert reopened.latest_run_status == "completed"
         assert (
@@ -1603,7 +1604,9 @@ async def test_interrupt_agent_cancels_run_without_closing_thread(tmp_path: Path
         assert interrupted["previousStatus"] == "running"
         assert interrupted["interrupted"] is True
         await _wait_for_status(harness.store, run_id, {"cancelled"})
-        record = AgentRegistry(harness.store).get(str(payload["threadId"]))
+        record = AgentRegistry(sqlite_agent_control_ports(harness.store).graph).get(
+            str(payload["threadId"])
+        )
         assert record is not None and record.closed is False
     finally:
         await harness.aclose()
@@ -1644,7 +1647,7 @@ async def test_close_agent_cancels_and_archives_the_whole_subtree(tmp_path: Path
         }
         assert harness.store.run_status(str(child["runId"])) == "cancelled"
         assert harness.store.run_status(str(grandchild["runId"])) == "cancelled"
-        registry = AgentRegistry(harness.store)
+        registry = AgentRegistry(sqlite_agent_control_ports(harness.store).graph)
         assert registry.list_live(
             caller_thread_id=harness.parent_thread_id,
             path_prefix=None,

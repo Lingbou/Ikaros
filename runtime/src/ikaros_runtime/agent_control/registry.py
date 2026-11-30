@@ -3,22 +3,22 @@
 from __future__ import annotations
 
 from ..agent_identity import AgentThreadSnapshot
-from ..storage.store import SqliteRuntimeStore
 from .models import AgentControlError
+from .ports import AgentGraphPort
 
 
 class AgentRegistry:
-    def __init__(self, store: SqliteRuntimeStore) -> None:
-        self._store = store
+    def __init__(self, graph: AgentGraphPort) -> None:
+        self._graph = graph
 
     def get(self, thread_id: str) -> AgentThreadSnapshot | None:
-        return self._store.agent_thread(thread_id)
+        return self._graph.agent_thread(thread_id)
 
     def get_by_client_request_id(
         self,
         client_request_id: str,
     ) -> AgentThreadSnapshot | None:
-        thread_id = self._store.agent_thread_id_for_client_request_id(
+        thread_id = self._graph.agent_thread_id_for_client_request_id(
             client_request_id
         )
         return self.get(thread_id) if thread_id is not None else None
@@ -29,14 +29,14 @@ class AgentRegistry:
         caller_thread_id: str,
         path_prefix: str | None,
     ) -> tuple[AgentThreadSnapshot, ...]:
-        root_id = self._store.agent_root_thread_id(caller_thread_id)
-        records = self._store.agent_threads_in_root(
+        root_id = self._graph.agent_root_thread_id(caller_thread_id)
+        records = self._graph.agent_threads_in_root(
             root_thread_id=root_id,
             include_closed=False,
         )
         if path_prefix is None or not path_prefix.strip():
             return records
-        caller = self._store.agent_thread(caller_thread_id)
+        caller = self._graph.agent_thread(caller_thread_id)
         caller_path = caller.path if caller is not None else "root"
         prefixes = _path_candidates(caller_path, path_prefix)
         return tuple(
@@ -58,8 +58,8 @@ class AgentRegistry:
         normalized = target.strip()
         if not normalized:
             raise AgentControlError("agent_target_invalid", "Agent target must not be empty")
-        root_id = self._store.agent_root_thread_id(caller_thread_id)
-        records = self._store.agent_threads_in_root(
+        root_id = self._graph.agent_root_thread_id(caller_thread_id)
+        records = self._graph.agent_threads_in_root(
             root_thread_id=root_id,
             include_closed=True,
         )
@@ -75,7 +75,7 @@ class AgentRegistry:
                 include_closed=include_closed,
             )
 
-        caller = self._store.agent_thread(caller_thread_id)
+        caller = self._graph.agent_thread(caller_thread_id)
         caller_path = caller.path if caller is not None else "root"
         candidates = set(_path_candidates(caller_path, normalized))
         path_matches = [record for record in records if record.path in candidates]
@@ -109,7 +109,7 @@ class AgentRegistry:
         raise AgentControlError("agent_not_found", f"Agent target was not found: {normalized}")
 
     def subtree(self, thread_id: str) -> tuple[AgentThreadSnapshot, ...]:
-        return self._store.agent_subtree(thread_id=thread_id, include_closed=True)
+        return self._graph.agent_subtree(thread_id=thread_id, include_closed=True)
 
     @staticmethod
     def _finish_resolution(

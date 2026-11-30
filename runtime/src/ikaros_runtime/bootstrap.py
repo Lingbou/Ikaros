@@ -13,6 +13,7 @@ from websockets.asyncio.server import ServerConnection
 from .agent.loop import AgentLoop, EventPublisher, ProviderSnapshotResolver
 from .agent.scheduler import AgentCapacityLease, AgentScheduler
 from .agent_control import AgentControlService
+from .agent_control.sqlite_adapter import sqlite_agent_control_ports
 from .cancellation import CancellationToken
 from .channels.config import TelegramConfig, TelegramConfigStore
 from .channels.store import ChannelStore
@@ -181,7 +182,7 @@ class RuntimeApplication:
             run_inline=self._run_thread_message,
         )
         self._agent_control = AgentControlService(
-            store=store,
+            ports=sqlite_agent_control_ports(store),
             publish=publish,
             enqueue=self._enqueue_agent_run,
             reserve_capacity=self._reserve_agent_capacity,

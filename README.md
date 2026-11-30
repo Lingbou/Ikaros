@@ -281,8 +281,10 @@ uv run --project runtime python -m ikaros_runtime.protocol.generate --check
 - `control.py` — `AgentControlService`：spawn / wait / list / send / followup / interrupt /
   close 的领域编排；spawn 容量先准入、active Run steer、idle/closed mailbox 排队、
   目标子树关闭、终态通知与工具回执均通过 Journal/投影收口。
-- `registry.py` — 基于 SQLite 的 Agent tree 查询与 target resolver：threadId、canonical /
-  caller-relative path、nickname/title；歧义、自身目标与 closed Agent 显式报错。
+- `ports.py` — Harness Control ports：Agent graph、run、mailbox、tree budget 与 Thread read。
+- `sqlite_adapter.py` — 唯一知道 `SqliteRuntimeStore` 的 Agent control adapter。
+- `registry.py` — 基于 `AgentGraphPort` 的 Agent tree 查询与 target resolver：threadId、
+  canonical / caller-relative path、nickname/title；歧义、自身目标与 closed Agent 显式报错。
 - `models.py` — 控制面稳定错误类型与错误码。
 
 `memory/`（长期记忆）：
@@ -988,6 +990,9 @@ Electron main 在 `ipc.ts` 中注册全部通道：
   `reasoning_effort`；缺省继承父 Run。`followup_task` 默认沿用目标 Agent 最近一次
   RunConfig，也可显式覆盖。目标模型必须已配置、启用且支持工具；`list_agents` / `wait_agent`
   返回 latest providerId / modelId / reasoningEffort。
+- 控制面边界：`AgentControlService` 依赖 `AgentControlPorts`（graph / runs / mailbox /
+  tree budget / thread read），`AgentRegistry` 只依赖 `AgentGraphPort`。本地 SQLite 通过
+  `sqlite_agent_control_ports()` adapter 组装，控制状态机不直接导入具体 store。
 - Agent tree budget：root Thread 创建时从环境变量冻结
   `IKAROS_AGENT_TREE_MAX_TOKENS` / `IKAROS_AGENT_TREE_MAX_MODEL_CALLS` /
   `IKAROS_AGENT_TREE_MAX_WALL_SECONDS` / `IKAROS_AGENT_TREE_MAX_ACTIVE_AGENTS`。

@@ -20,8 +20,8 @@ from ..domain import CommandOutcome, JournalEvent, JsonObject, PreparedTurn
 from ..errors import AgentTreeBudgetExceededError
 from ..run_input import ProviderExecutionSnapshot, RunConfig, RunConfigTemplate
 from ..storage.agent_mailbox import AgentMailboxMessage
-from ..storage.store import SqliteRuntimeStore
 from .models import AgentControlError
+from .ports import AgentControlPorts
 from .registry import AgentRegistry
 
 EnqueueRun = Callable[[str, AgentCapacityLease], Awaitable[None]]
@@ -86,7 +86,7 @@ class AgentControlService:
     def __init__(
         self,
         *,
-        store: SqliteRuntimeStore,
+        ports: AgentControlPorts,
         publish: PublishEvent,
         enqueue: EnqueueRun,
         reserve_capacity: ReserveCapacity,
@@ -117,8 +117,8 @@ class AgentControlService:
             raise ValueError("max_active_per_run must be a positive integer")
         if close_timeout_seconds <= 0:
             raise ValueError("close_timeout_seconds must be positive")
-        self._store = store
-        self._registry = registry or AgentRegistry(store)
+        self._ports = ports
+        self._registry = registry or AgentRegistry(ports.graph)
         self._publish = publish
         self._enqueue = enqueue
         self._reserve_capacity = reserve_capacity
@@ -137,12 +137,12 @@ class AgentControlService:
         return self._max_depth
 
     def depth(self, run_id: str) -> int:
-        thread_id = self._store.get_run(run_id).thread_id
-        identity = self._store.agent_identity(thread_id)
+        thread_id = self._ports.runs.get_run(run_id).thread_id
+        identity = self._ports.graph.agent_identity(thread_id)
         return identity.depth if identity is not None else 0
 
     def read_thread(self, **kwargs: Any) -> JsonObject:
-        payload = self._store.read_thread_slice(**kwargs)
+        payload = self._ports.threads.read_thread_slice(**kwargs)
         thread = payload.get("thread")
         if not isinstance(thread, dict):
             return payload
@@ -169,10 +169,10 @@ class AgentControlService:
         if status not in AGENT_NOTICE_STATUSES:
             raise ValueError("Agent notice status is invalid")
         try:
-            event = self._store.record_agent_notice(
+            event = self._ports.runs.record_agent_notice(
                 run_id,
                 status,
-                parent_run_id=self._store.agent_parent_run_id_for_child_run(run_id),
+                parent_run_id=self._ports.runs.agent_parent_run_id_for_child_run(run_id),
             )
             wait_event = self._terminal_events.get(run_id)
             if wait_event is not None:
@@ -229,7 +229,7 @@ class AgentControlService:
                 "agent_execution_config_invalid",
                 "provider_id and model_id must be provided together",
             )
-        parent_config = self._store.get_run_config(parent_run_id)
+        parent_config = self._ports.runs.get_run_config(parent_run_id)
         child_title = task_name.strip()
         request_key = f"subagent-thread:{request_id}"
         existing = self._registry.get_by_client_request_id(request_key)
@@ -265,7 +265,7 @@ class AgentControlService:
             require_tools=True,
             refresh=True,
         )
-        parent_identity = self._store.agent_identity(parent_config.thread_id)
+        parent_identity = self._ports.graph.agent_identity(parent_config.thread_id)
         parent_depth = parent_identity.depth if parent_identity is not None else 0
         if existing is None and parent_depth >= self._max_depth:
             raise AgentControlError(
@@ -333,7 +333,7 @@ class AgentControlService:
         )
         client_request_id = f"agent-message:{request_id}:{record.thread_id}"
 
-        mailbox_existing = self._store.agent_mailbox_message_by_client_request_id(
+        mailbox_existing = self._ports.mailbox.agent_mailbox_message_by_client_request_id(
             client_request_id
         )
         if mailbox_existing is not None:
@@ -353,7 +353,7 @@ class AgentControlService:
                 pending_mailbox_count=pending_count,
             )
 
-        steer_existing = self._store.find_steer_item_by_client_request_id(
+        steer_existing = self._ports.runs.find_steer_item_by_client_request_id(
             client_request_id
         )
         if steer_existing is not None:
@@ -417,7 +417,7 @@ class AgentControlService:
         client_request_id: str,
     ) -> tuple[AgentMailboxMessage, JournalEvent | None, int]:
         try:
-            return self._store.queue_agent_message(
+            return self._ports.mailbox.queue_agent_message(
                 target_thread_id=record.thread_id,
                 source_thread_id=source_thread_id,
                 source_task_name=source_task_name,
@@ -481,7 +481,7 @@ class AgentControlService:
             message=message,
         )
         client_request_id = f"agent-followup:{request_id}:{record.thread_id}"
-        existing_request = self._store.find_turn_request_by_client_request_id(
+        existing_request = self._ports.runs.find_turn_request_by_client_request_id(
             client_request_id
         )
         if existing_request is not None:
@@ -522,11 +522,11 @@ class AgentControlService:
                 mailbox_message_ids=tuple(raw_message_ids),
             )
 
-        parent_config = self._store.get_run_config(parent_run_id)
+        parent_config = self._ports.runs.get_run_config(parent_run_id)
         base_config = parent_config
         if record.latest_run_id is not None:
             with suppress(LookupError):
-                base_config = self._store.get_run_config(record.latest_run_id)
+                base_config = self._ports.runs.get_run_config(record.latest_run_id)
         selection = self._execution_selection(
             base_config=base_config,
             provider_id=provider_id,
@@ -535,7 +535,7 @@ class AgentControlService:
             require_tools=True,
             refresh=True,
         )
-        if self._store.thread_has_active_run(record.thread_id):
+        if self._ports.runs.thread_has_active_run(record.thread_id):
             raise AgentControlError(
                 "agent_busy",
                 "Agent already has an active Run; use send_message for guidance "
@@ -551,7 +551,7 @@ class AgentControlService:
                 outcome = self._threads.unarchive({"threadId": record.thread_id})
                 for event in outcome.events_after_ack:
                     await self._publish(event)
-            mailbox_messages = self._store.pending_agent_mailbox_messages(record.thread_id)
+            mailbox_messages = self._ports.mailbox.pending_agent_mailbox_messages(record.thread_id)
             mailbox_message_ids = tuple(message.message_id for message in mailbox_messages)
             content = (
                 "\n".join(
@@ -574,7 +574,7 @@ class AgentControlService:
                     "sourceTaskName": source_task_name,
                 }
             }
-            prepared = self._store.prepare_turn(
+            prepared = self._ports.runs.prepare_turn(
                 thread_id=record.thread_id,
                 content=content,
                 run_config_template=selection.template,
@@ -741,7 +741,7 @@ class AgentControlService:
         cancellation: CancellationToken,
     ) -> JsonObject:
         if existing is None:
-            active_count = self._store.active_agent_child_count(parent_run_id)
+            active_count = self._ports.graph.active_agent_child_count(parent_run_id)
             if active_count >= self._max_active_per_run:
                 raise AgentControlError(
                     "agent_concurrency_limit",
@@ -755,7 +755,7 @@ class AgentControlService:
                 depth=child_depth,
             )
             cancellation.raise_if_cancelled()
-            thread, created_event, created = self._store.create_thread_once(
+            thread, created_event, created = self._ports.graph.create_thread_once(
                 child_title,
                 f"subagent-thread:{request_id}",
                 workspace=parent_config.workspace,
@@ -767,8 +767,8 @@ class AgentControlService:
         else:
             if existing.closed:
                 raise AgentControlError("agent_closed", "Agent is closed")
-            thread = self._store.get_thread(existing.thread_id).thread
-        prepared = self._store.prepare_turn(
+            thread = self._ports.threads.get_thread(existing.thread_id).thread
+        prepared = self._ports.runs.prepare_turn(
             thread_id=thread.id,
             content=message,
             run_config_template=selection.template,
@@ -805,9 +805,9 @@ class AgentControlService:
         task_name: str,
         depth: int,
     ) -> AgentIdentity:
-        parent = self._store.agent_identity(parent_thread_id)
+        parent = self._ports.graph.agent_identity(parent_thread_id)
         parent_path = parent.path if parent is not None else "root"
-        path = self._store.unique_agent_path(f"{parent_path}/{_agent_slug(task_name)}")
+        path = self._ports.graph.unique_agent_path(f"{parent_path}/{_agent_slug(task_name)}")
         return AgentIdentity(
             parent_run_id=parent_run_id,
             parent_thread_id=parent_thread_id,
@@ -879,7 +879,7 @@ class AgentControlService:
 
     def _assert_agent_tree_budget(self, run_id: str, *, phase: str) -> None:
         try:
-            self._store.assert_agent_tree_budget(run_id, phase=phase)
+            self._ports.budget.assert_agent_tree_budget(run_id, phase=phase)
         except AgentTreeBudgetExceededError as error:
             raise AgentControlError(error.reason_code, str(error)) from error
 
@@ -890,7 +890,7 @@ class AgentControlService:
         kind: AgentMessageKind,
         message: str,
     ) -> tuple[str, str]:
-        identity = self._store.agent_identity(caller_thread_id)
+        identity = self._ports.graph.agent_identity(caller_thread_id)
         source_task_name = identity.path if identity is not None else "root"
         return (
             source_task_name,
@@ -953,7 +953,7 @@ class AgentControlService:
         *,
         mailbox_message_ids: tuple[str, ...] = (),
     ) -> JsonObject:
-        config = self._store.get_run_config(prepared.run_id)
+        config = self._ports.runs.get_run_config(prepared.run_id)
         current = self._registry.get(prepared.thread_id) or record
         return {
             "accepted": True,
@@ -962,7 +962,7 @@ class AgentControlService:
             "runId": prepared.run_id,
             "taskName": current.path,
             "nickname": current.nickname,
-            "status": self._store.run_status(prepared.run_id),
+            "status": self._ports.runs.run_status(prepared.run_id),
             "providerId": config.provider_id,
             "modelId": config.model_id,
             "reasoningEffort": config.reasoning_effort,
@@ -975,7 +975,9 @@ class AgentControlService:
         payload = record.to_wire()
         run_id = record.latest_run_id
         payload["runId"] = run_id or ""
-        payload["summary"] = self._store.final_assistant_message_for_run(run_id) if run_id else ""
+        payload["summary"] = (
+            self._ports.runs.final_assistant_message_for_run(run_id) if run_id else ""
+        )
         payload["timedOut"] = timed_out
         return payload
 
@@ -992,7 +994,7 @@ class AgentControlService:
         cancellation: CancellationToken | None,
     ) -> bool:
         try:
-            status = self._store.run_status(run_id)
+            status = self._ports.runs.run_status(run_id)
         except LookupError:
             raise AgentControlError("agent_not_found", "Agent Run was not found") from None
         if status in {"completed", "failed", "cancelled"}:
@@ -1012,7 +1014,7 @@ class AgentControlService:
             )
             if cancellation is not None:
                 cancellation.raise_if_cancelled()
-            return self._store.run_status(run_id) in {"completed", "failed", "cancelled"}
+            return self._ports.runs.run_status(run_id) in {"completed", "failed", "cancelled"}
         finally:
             notification.cancel()
             if cancel_wait is not None:
