@@ -13,6 +13,7 @@ from ..agent_constants import (
 from ..cancellation import CancellationToken
 from ..domain import JsonObject
 from ..json_codec import dumps as json_dumps
+from ..reasoning import REASONING_EFFORT_LEVELS
 from .core import (
     ToolCall,
     ToolDefinition,
@@ -39,6 +40,9 @@ class AgentBackend(Protocol):
         message: str,
         task_name: str,
         cancellation: CancellationToken,
+        provider_id: str | None = None,
+        model_id: str | None = None,
+        reasoning_effort: str | None = None,
     ) -> JsonObject: ...
 
     async def wait(
@@ -68,6 +72,9 @@ class AgentBackend(Protocol):
         target: str,
         message: str,
         cancellation: CancellationToken,
+        provider_id: str | None = None,
+        model_id: str | None = None,
+        reasoning_effort: str | None = None,
     ) -> JsonObject: ...
 
     async def list_agents(
@@ -92,6 +99,32 @@ class AgentBackend(Protocol):
     ) -> JsonObject: ...
 
 
+def _execution_overrides(
+    arguments: dict[str, object],
+) -> tuple[tuple[str | None, str | None, str | None], str | None]:
+    provider_id = arguments.get("provider_id")
+    model_id = arguments.get("model_id")
+    reasoning_effort = arguments.get("reasoning_effort")
+    if (provider_id is None) != (model_id is None):
+        return (None, None, None), "provider_id and model_id must be provided together"
+    for label, value in (
+        ("provider_id", provider_id),
+        ("model_id", model_id),
+    ):
+        if value is not None and (not isinstance(value, str) or not value.strip()):
+            return (None, None, None), f"{label} must be a non-empty string"
+    if reasoning_effort is not None and (
+        not isinstance(reasoning_effort, str)
+        or reasoning_effort not in REASONING_EFFORT_LEVELS
+    ):
+        return (None, None, None), "reasoning_effort is invalid"
+    return (
+        provider_id.strip() if isinstance(provider_id, str) else None,
+        model_id.strip() if isinstance(model_id, str) else None,
+        reasoning_effort if isinstance(reasoning_effort, str) else None,
+    ), None
+
+
 @dataclass(frozen=True, slots=True)
 class SpawnAgentTool:
     """Accept a self-contained child task and return before it settles."""
@@ -106,7 +139,9 @@ class SpawnAgentTool:
                 "Spawn a child Agent and return immediately with taskName, nickname, "
                 "threadId, runId, and status. The child keeps running after this Run "
                 "settles. Its terminal result is delivered as a subagent notification "
-                "in this parent Thread. Use wait_agent only when the result is needed now."
+                "in this parent Thread. Use wait_agent only when the result is needed now. "
+                "Optional provider_id/model_id/reasoning_effort override the inherited "
+                "execution profile."
             ),
             input_schema={
                 "type": "object",
@@ -117,6 +152,9 @@ class SpawnAgentTool:
                         "minLength": 1,
                         "maxLength": AGENT_TASK_NAME_MAX_CHARS,
                     },
+                    "provider_id": {"type": "string", "minLength": 1},
+                    "model_id": {"type": "string", "minLength": 1},
+                    "reasoning_effort": {"type": "string", "minLength": 1},
                 },
                 "required": ["message", "task_name"],
                 "additionalProperties": False,
@@ -135,7 +173,7 @@ class SpawnAgentTool:
         problem = require_exact_arguments(
             call.arguments,
             required={"message", "task_name"},
-            optional=set(),
+            optional={"provider_id", "model_id", "reasoning_effort"},
         )
         if problem is not None:
             return ToolResult.rejected(call, code="invalid_arguments", message=problem)
@@ -157,6 +195,15 @@ class SpawnAgentTool:
                 code="invalid_arguments",
                 message="task_name is invalid",
             )
+        (provider_id, model_id, reasoning_effort), execution_error = _execution_overrides(
+            call.arguments
+        )
+        if execution_error is not None:
+            return ToolResult.rejected(
+                call,
+                code="invalid_arguments",
+                message=execution_error,
+            )
         try:
             payload = await self.backend.spawn(
                 parent_run_id=context.run_id,
@@ -164,6 +211,9 @@ class SpawnAgentTool:
                 message=message,
                 task_name=task_name.strip(),
                 cancellation=cancellation,
+                provider_id=provider_id,
+                model_id=model_id,
+                reasoning_effort=reasoning_effort,
             )
         except ValueError as error:
             return ToolResult.rejected(
@@ -198,6 +248,9 @@ class SpawnAgentTool:
                 "taskName": accepted_task_name,
                 "nickname": nickname,
                 "status": status,
+                "providerId": payload.get("providerId"),
+                "modelId": payload.get("modelId"),
+                "reasoningEffort": payload.get("reasoningEffort"),
             },
         )
 
@@ -308,6 +361,9 @@ class WaitAgentTool:
                 "nickname": payload.get("nickname"),
                 "status": status,
                 "timedOut": timed_out,
+                "providerId": payload.get("providerId"),
+                "modelId": payload.get("modelId"),
+                "reasoningEffort": payload.get("reasoningEffort"),
             },
         )
 
@@ -401,6 +457,9 @@ class SendMessageTool:
                 "taskName": task_name,
                 "nickname": payload.get("nickname"),
                 "status": status,
+                "providerId": payload.get("providerId"),
+                "modelId": payload.get("modelId"),
+                "reasoningEffort": payload.get("reasoningEffort"),
             },
         )
 
@@ -418,13 +477,17 @@ class FollowupTaskTool:
             description=(
                 "Start a new Turn for an idle Agent, or resume a closed Agent Thread. "
                 "The target must not have an active Run; use send_message for guidance "
-                "to a queued or running Agent."
+                "to a queued or running Agent. Optional provider_id/model_id/"
+                "reasoning_effort replace the target Agent profile."
             ),
             input_schema={
                 "type": "object",
                 "properties": {
                     "target": {"type": "string", "minLength": 1},
                     "message": {"type": "string", "minLength": 1},
+                    "provider_id": {"type": "string", "minLength": 1},
+                    "model_id": {"type": "string", "minLength": 1},
+                    "reasoning_effort": {"type": "string", "minLength": 1},
                 },
                 "required": ["target", "message"],
                 "additionalProperties": False,
@@ -443,7 +506,7 @@ class FollowupTaskTool:
         problem = require_exact_arguments(
             call.arguments,
             required={"target", "message"},
-            optional=set(),
+            optional={"provider_id", "model_id", "reasoning_effort"},
         )
         if problem is not None:
             return ToolResult.rejected(call, code="invalid_arguments", message=problem)
@@ -461,6 +524,15 @@ class FollowupTaskTool:
                 code="invalid_arguments",
                 message="message must be a non-empty string",
             )
+        (provider_id, model_id, reasoning_effort), execution_error = _execution_overrides(
+            call.arguments
+        )
+        if execution_error is not None:
+            return ToolResult.rejected(
+                call,
+                code="invalid_arguments",
+                message=execution_error,
+            )
         try:
             payload = await self.backend.followup_task(
                 caller_thread_id=context.thread_id,
@@ -469,6 +541,9 @@ class FollowupTaskTool:
                 target=target.strip(),
                 message=message,
                 cancellation=cancellation,
+                provider_id=provider_id,
+                model_id=model_id,
+                reasoning_effort=reasoning_effort,
             )
         except ValueError as error:
             return ToolResult.rejected(
@@ -498,6 +573,9 @@ class FollowupTaskTool:
                 "taskName": task_name,
                 "nickname": payload.get("nickname"),
                 "status": status,
+                "providerId": payload.get("providerId"),
+                "modelId": payload.get("modelId"),
+                "reasoningEffort": payload.get("reasoningEffort"),
             },
         )
 

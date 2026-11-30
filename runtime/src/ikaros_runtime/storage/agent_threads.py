@@ -5,14 +5,17 @@ from __future__ import annotations
 import sqlite3
 
 from ..agent_identity import AgentThreadSnapshot
+from ..json_codec import loads as json_loads
 
 _AGENT_SELECT = """
 SELECT th.id, th.title, th.parent_thread_id, th.agent_parent_run_id, th.agent_path,
        th.agent_depth, th.agent_role, th.agent_nickname, th.archived_at,
        th.created_at, th.updated_at,
-       latest.run_id AS latest_run_id, COALESCE(latest.status, 'idle') AS latest_run_status
+       latest.run_id AS latest_run_id, COALESCE(latest.status, 'idle') AS latest_run_status,
+       config.config_json AS latest_run_config_json
 FROM threads th
 LEFT JOIN latest_agent_runs latest ON latest.thread_id = th.id
+LEFT JOIN run_configs config ON config.run_id = latest.run_id
 """
 
 _LATEST_RUNS_CTE = """
@@ -179,6 +182,20 @@ def agent_path_exists(connection: sqlite3.Connection, path: str) -> bool:
 
 
 def _snapshot_from_row(row: sqlite3.Row) -> AgentThreadSnapshot:
+    provider_id: str | None = None
+    model_id: str | None = None
+    reasoning_effort: str | None = None
+    if row["latest_run_config_json"] is not None:
+        config = json_loads(str(row["latest_run_config_json"]))
+        if not isinstance(config, dict):
+            raise ValueError("Agent latest Run config is invalid")
+        provider_id = config.get("providerId")
+        model_id = config.get("modelId")
+        reasoning_effort = config.get("reasoningEffort")
+        if not isinstance(provider_id, str) or not isinstance(model_id, str):
+            raise ValueError("Agent latest execution profile is invalid")
+        if reasoning_effort is not None and not isinstance(reasoning_effort, str):
+            raise ValueError("Agent latest reasoning effort is invalid")
     return AgentThreadSnapshot(
         thread_id=str(row["id"]),
         title=row["title"],
@@ -191,6 +208,9 @@ def _snapshot_from_row(row: sqlite3.Row) -> AgentThreadSnapshot:
         archived_at=row["archived_at"],
         latest_run_id=str(row["latest_run_id"]) if row["latest_run_id"] is not None else None,
         latest_run_status=str(row["latest_run_status"]),
+        provider_id=provider_id,
+        model_id=model_id,
+        reasoning_effort=reasoning_effort,
         created_at=str(row["created_at"]),
         updated_at=str(row["updated_at"]),
     )

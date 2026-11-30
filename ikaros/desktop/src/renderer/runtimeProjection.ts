@@ -538,6 +538,15 @@ function projectSessionResultDetails(
       ToolResultEvent["details"]
     >["childStatus"];
   }
+  if (typeof result.providerId === "string" && result.providerId) {
+    details.providerId = result.providerId;
+  }
+  if (typeof result.modelId === "string" && result.modelId) {
+    details.modelId = result.modelId;
+  }
+  if (typeof result.reasoningEffort === "string" && result.reasoningEffort) {
+    details.reasoningEffort = result.reasoningEffort;
+  }
   return Object.keys(details).length > 0 ? details : undefined;
 }
 

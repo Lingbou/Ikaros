@@ -4,7 +4,6 @@ from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
 from ..errors import ConfigError, InvalidParamsError
-from ..providers.base import REASONING_EFFORT_LEVELS, REASONING_EFFORT_ORDER
 from ..providers.registry import (
     ConfigStore,
     ModelInput,
@@ -12,6 +11,7 @@ from ..providers.registry import (
     RuntimeProviderRegistry,
     deepseek_discovery_provider,
 )
+from ..reasoning import REASONING_EFFORT_LEVELS, REASONING_EFFORT_ORDER
 from ..storage import SqliteRuntimeStore
 
 ModelDiscovery = Callable[[ProviderConfig], Awaitable[tuple[ModelInput, ...]]]

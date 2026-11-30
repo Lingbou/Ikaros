@@ -22,6 +22,7 @@ def run_config_template(
     tools: Sequence[ToolDefinition] = (),
     skills: Sequence[SkillDescriptor] = (),
     identity_core: InstructionBlock | None = None,
+    reasoning_effort: str | None = None,
 ) -> RunConfigTemplate:
     return RunConfigTemplate.create(
         provider=ProviderExecutionSnapshot(
@@ -30,6 +31,7 @@ def run_config_template(
             base_url=None,
             model_id=model_id,
             supports_tools=True,
+            reasoning_effort=reasoning_effort,
         ),
         execution_policy="full_access",
         skills=skills,
@@ -50,6 +52,7 @@ def prepare_turn(
     skills: Sequence[SkillDescriptor] = (),
     identity_core: InstructionBlock | None = None,
     tools: Sequence[ToolDefinition] = (),
+    reasoning_effort: str | None = None,
 ) -> PreparedTurn:
     return store.prepare_turn(
         thread_id=thread_id,
@@ -61,6 +64,7 @@ def prepare_turn(
             tools=tools,
             skills=skills,
             identity_core=identity_core,
+            reasoning_effort=reasoning_effort,
         ),
         client_request_id=client_request_id,
     )
@@ -74,6 +78,7 @@ def run_config(
     skills: Sequence[SkillDescriptor] = (),
     identity_core: InstructionBlock | None = None,
     workspace: WorkspaceSummary | None = None,
+    reasoning_effort: str | None = None,
 ) -> RunConfig:
     return RunConfig.from_template(
         run_config_template(
@@ -82,6 +87,7 @@ def run_config(
             tools=tools,
             skills=skills,
             identity_core=identity_core,
+            reasoning_effort=reasoning_effort,
         ),
         user_item_id="item_test",
         thread_id="thread_test",

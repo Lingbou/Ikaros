@@ -108,11 +108,13 @@ def request(
     *,
     messages: Sequence[ProviderMessage] | None = None,
     tools: Sequence[ToolDefinition] | None = None,
+    reasoning_effort: str | None = None,
 ) -> ProviderRequest:
     return ProviderRequest(
         model_id="model",
         messages=messages or [ProviderMessage(role="user", content="Hello")],
         tools=tools or (),
+        reasoning_effort=reasoning_effort,
     )
 
 
@@ -1595,6 +1597,11 @@ async def test_reasoning_effort_is_only_sent_when_configured() -> None:
         await collect(
             OpenAICompatibleAdapter(provider(reasoning_effort="high"), client=client)
         )
+        await collect(
+            OpenAICompatibleAdapter(provider(reasoning_effort="high"), client=client),
+            request(reasoning_effort="low"),
+        )
 
     assert "reasoning_effort" not in bodies[0]
     assert bodies[1]["reasoning_effort"] == "high"
+    assert bodies[2]["reasoning_effort"] == "low"

@@ -10,11 +10,10 @@ from urllib.parse import urlsplit, urlunsplit
 
 from ..config import ConfigDocumentStore
 from ..errors import ConfigError as ConfigError
+from ..reasoning import REASONING_EFFORT_LEVELS, REASONING_EFFORT_ORDER
 from ..run_input import ProviderExecutionSnapshot
 from ..security import contains_protected_value
 from .base import (
-    REASONING_EFFORT_LEVELS,
-    REASONING_EFFORT_ORDER,
     ModelConfig,
     ModelInput,
     ProviderAdapter,
@@ -172,8 +171,23 @@ class ConfigStore:
         self,
         provider_id: str,
         model_id: str,
+        *,
+        reasoning_effort: str | None = None,
     ) -> ProviderExecutionSnapshot:
         provider, model = self.resolve_model(provider_id, model_id)
+        effective_reasoning = (
+            model.reasoning_effort
+            if reasoning_effort is None
+            else _reasoning_effort_value(reasoning_effort)
+        )
+        if (
+            reasoning_effort is not None
+            and model.reasoning_efforts
+            and effective_reasoning not in model.reasoning_efforts
+        ):
+            raise ConfigError(
+                "requested reasoning effort is not supported by the selected model"
+            )
         return ProviderExecutionSnapshot(
             provider_id=provider.id,
             origin=provider.origin,
@@ -181,6 +195,7 @@ class ConfigStore:
             model_id=model.id,
             supports_tools=model.supports_tools,
             context_window=model.context_window,
+            reasoning_effort=effective_reasoning,
         )
 
     def configure_deepseek(

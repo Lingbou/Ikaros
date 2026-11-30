@@ -25,6 +25,7 @@ from .errors import ContextBudgetExceededError, ModelInputUnavailableError
 from .history_status import EMPTY_HISTORY_STATUS, FrozenHistoryStatus
 from .json_codec import dumps as json_dumps
 from .json_codec import loads as json_loads
+from .reasoning import REASONING_EFFORT_LEVELS
 from .tools.core import ToolDefinition
 
 type InstructionAuthority = Literal[
@@ -165,6 +166,7 @@ class ProviderExecutionSnapshot:
     model_id: str
     supports_tools: bool = field(compare=False)
     context_window: int = 32768
+    reasoning_effort: str | None = None
     _fingerprint: str = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -176,6 +178,11 @@ class ProviderExecutionSnapshot:
         if not isinstance(self.supports_tools, bool):
             raise ValueError("model Tool capability is invalid")
         _validate_context_window(self.context_window)
+        if (
+            self.reasoning_effort is not None
+            and self.reasoning_effort not in REASONING_EFFORT_LEVELS
+        ):
+            raise ValueError("provider reasoning effort is invalid")
         object.__setattr__(self, "_fingerprint", canonical_sha256(self.public_wire()))
 
     @classmethod
@@ -185,6 +192,7 @@ class ProviderExecutionSnapshot:
         provider_id: str,
         model_id: str,
         context_window: int,
+        reasoning_effort: str | None,
         fingerprint: str,
     ) -> ProviderExecutionSnapshot:
         # A persisted RunConfig keeps only the public fingerprint, not the
@@ -196,6 +204,7 @@ class ProviderExecutionSnapshot:
             model_id=model_id,
             supports_tools=False,
             context_window=context_window,
+            reasoning_effort=reasoning_effort,
         )
         _sha256("public Provider configuration fingerprint", fingerprint)
         object.__setattr__(snapshot, "_fingerprint", fingerprint)
@@ -213,6 +222,7 @@ class ProviderExecutionSnapshot:
             "modelId": self.model_id,
             "supportsTools": self.supports_tools,
             "contextWindow": self.context_window,
+            "reasoningEffort": self.reasoning_effort,
         }
 
 
@@ -421,6 +431,10 @@ class RunConfig:
         return self.template.provider.context_window
 
     @property
+    def reasoning_effort(self) -> str | None:
+        return self.template.provider.reasoning_effort
+
+    @property
     def execution_policy(self) -> str:
         return self.template.execution_policy
 
@@ -513,6 +527,7 @@ class RunConfig:
             "providerId": provider.provider_id,
             "modelId": provider.model_id,
             "publicProviderConfigFingerprint": provider.fingerprint,
+            "reasoningEffort": provider.reasoning_effort,
             "executionPolicy": template.execution_policy,
             "skills": [skill.to_wire() for skill in template.skills],
             "tools": [tool.to_wire() for tool in template.tools],
@@ -545,6 +560,9 @@ class RunConfig:
         provider_id = _as_str(row["providerId"])
         model_id = _as_str(row["modelId"])
         fingerprint = _as_str(row["publicProviderConfigFingerprint"])
+        reasoning_effort = (
+            _as_str(row["reasoningEffort"]) if row["reasoningEffort"] is not None else None
+        )
         execution_policy = _as_str(row["executionPolicy"])
         skills = tuple(SkillDescriptor.from_wire(skill) for skill in skills_value)
         tools = tuple(ToolDefinitionSnapshot.from_wire(tool) for tool in tools_value)
@@ -565,6 +583,7 @@ class RunConfig:
                 provider_id=provider_id,
                 model_id=model_id,
                 context_window=context_window,
+                reasoning_effort=reasoning_effort,
                 fingerprint=fingerprint,
             ),
             execution_policy=execution_policy,
@@ -1643,6 +1662,7 @@ _RUN_CONFIG_KEYS = {
     "providerId",
     "modelId",
     "publicProviderConfigFingerprint",
+    "reasoningEffort",
     "executionPolicy",
     "skills",
     "tools",

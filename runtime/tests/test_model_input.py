@@ -512,6 +512,18 @@ def test_run_config_composes_its_template_without_duplicating_contract_fields() 
     assert canonical_json(restored.to_wire()) == canonical_json(wire)
 
 
+def test_run_config_freezes_reasoning_in_the_provider_fingerprint() -> None:
+    low = run_config("provider", "model-1", reasoning_effort="low")
+    high = run_config("provider", "model-1", reasoning_effort="high")
+
+    assert low.reasoning_effort == "low"
+    assert low.to_wire()["reasoningEffort"] == "low"
+    assert low.public_provider_config_fingerprint != high.public_provider_config_fingerprint
+    restored = run_input_module.RunConfig.from_wire(low.to_wire())
+    assert restored == low
+    assert restored.reasoning_effort == "low"
+
+
 def test_memory_reference_wire_is_exact_and_omits_content_fingerprints() -> None:
     reference = _memory_reference(characters=9)
     assert MemoryReference.from_wire(reference.to_wire()) == reference
