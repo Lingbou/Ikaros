@@ -111,6 +111,7 @@ class AgentThreadSnapshot:
     reasoning_effort: str | None
     created_at: str
     updated_at: str
+    pending_mailbox_count: int
 
     def __post_init__(self) -> None:
         AgentIdentity(
@@ -163,6 +164,12 @@ class AgentThreadSnapshot:
             or self.reasoning_effort not in REASONING_EFFORT_LEVELS
         ):
             raise ValueError("Agent reasoning effort is invalid")
+        if (
+            isinstance(self.pending_mailbox_count, bool)
+            or not isinstance(self.pending_mailbox_count, int)
+            or self.pending_mailbox_count < 0
+        ):
+            raise ValueError("Agent pending mailbox count is invalid")
 
     @property
     def closed(self) -> bool:
@@ -186,6 +193,7 @@ class AgentThreadSnapshot:
             "reasoningEffort": self.reasoning_effort,
             "createdAt": self.created_at,
             "updatedAt": self.updated_at,
+            "pendingMailboxCount": self.pending_mailbox_count,
         }
 
 

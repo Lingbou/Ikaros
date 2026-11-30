@@ -50,6 +50,15 @@ from ..run_input import (
 from ..security import response_values_contain_protected_value
 from ..tools.core import ToolCall
 from ..tools.thread_read import MAX_THREAD_READ_CHARS
+from .agent_mailbox import (
+    AgentMailboxMessage,
+    find_turn_request,
+    pending_agent_mailbox_count,
+    pending_agent_mailbox_messages,
+)
+from .agent_mailbox import (
+    agent_mailbox_message_by_client_request_id as lookup_agent_mailbox_message,
+)
 from .agent_threads import (
     active_agent_child_count,
     agent_path_exists,
@@ -817,6 +826,7 @@ class SqliteRuntimeStore:
         client_request_id: str | None = None,
         user_item_data: dict[str, Any] | None = None,
         attachments: Sequence[AttachmentRef] = (),
+        agent_mailbox_message_ids: Sequence[str] = (),
     ) -> PreparedTurn:
         provider_id = run_config_template.provider.provider_id
         model_id = run_config_template.provider.model_id
@@ -833,7 +843,18 @@ class SqliteRuntimeStore:
             if existing is not None:
                 return existing
 
+        mailbox_message_ids = tuple(agent_mailbox_message_ids)
+        if mailbox_message_ids:
+            if client_request_id is None:
+                raise ValueError("Agent mailbox consumption requires a client request ID")
+            if any(
+                not isinstance(message_id, str) or not message_id
+                for message_id in mailbox_message_ids
+            ) or len(set(mailbox_message_ids)) != len(mailbox_message_ids):
+                raise ValueError("Agent mailbox message IDs are invalid")
         item_data = dict(user_item_data) if user_item_data is not None else {}
+        if mailbox_message_ids:
+            item_data["agentMailboxMessageIds"] = list(mailbox_message_ids)
         owner = self._connection.execute(
             """
             SELECT t.archived_at, t.workspace_json
@@ -992,12 +1013,28 @@ class SqliteRuntimeStore:
                 timestamp=timestamp,
                 payload={"status": "queued"},
             )
+            consumed_events: tuple[JournalEvent, ...] = ()
+            if mailbox_message_ids:
+                consumed_event = self._append_event(
+                    event_type="agent.message_consumed",
+                    thread_id=thread_id,
+                    branch_id=branch_id,
+                    turn_id=turn_id,
+                    run_id=run_id,
+                    timestamp=timestamp,
+                    payload={
+                        "messageIds": list(mailbox_message_ids),
+                        "followupClientRequestId": client_request_id,
+                    },
+                )
+                apply_event(self._connection, consumed_event)
+                consumed_events = (consumed_event,)
         return PreparedTurn(
             turn_id=turn_id,
             run_id=run_id,
             thread_id=thread_id,
             branch_id=branch_id,
-            initial_events=(user_event, queued_event),
+            initial_events=(user_event, queued_event, *consumed_events),
             newly_created=True,
         )
 
@@ -1157,6 +1194,95 @@ class SqliteRuntimeStore:
         """Whether the Thread still owns a queued or running Run."""
 
         return thread_has_active_run(self._connection, thread_id)
+
+    def find_turn_request_by_client_request_id(
+        self,
+        client_request_id: str,
+    ) -> tuple[PreparedTurn, dict[str, Any]] | None:
+        return find_turn_request(self._connection, client_request_id)
+
+    def agent_mailbox_message_by_client_request_id(
+        self,
+        client_request_id: str,
+    ) -> AgentMailboxMessage | None:
+        return lookup_agent_mailbox_message(self._connection, client_request_id)
+
+    def queue_agent_message(
+        self,
+        *,
+        target_thread_id: str,
+        source_thread_id: str,
+        source_task_name: str,
+        content: str,
+        client_request_id: str,
+    ) -> tuple[AgentMailboxMessage, JournalEvent | None, int]:
+        existing = lookup_agent_mailbox_message(
+            self._connection,
+            client_request_id,
+        )
+        if existing is not None:
+            if (
+                existing.target_thread_id != target_thread_id
+                or existing.source_thread_id != source_thread_id
+                or existing.source_task_name != source_task_name
+                or existing.content != content
+            ):
+                raise ValueError(
+                    "Message request ID was already used with different parameters"
+                )
+            return (
+                existing,
+                None,
+                pending_agent_mailbox_count(self._connection, target_thread_id),
+            )
+
+        target = self._connection.execute(
+            "SELECT default_branch_id FROM threads WHERE id = ?",
+            (target_thread_id,),
+        ).fetchone()
+        source = self._connection.execute(
+            "SELECT 1 FROM threads WHERE id = ?",
+            (source_thread_id,),
+        ).fetchone()
+        if target is None or source is None:
+            raise LookupError("Agent Thread was not found")
+        timestamp = utc_now()
+        message_id = f"mailbox_{uuid.uuid4().hex}"
+        with self._connection:
+            event = self._append_event(
+                event_type="agent.message_queued",
+                thread_id=target_thread_id,
+                branch_id=str(target["default_branch_id"]),
+                timestamp=timestamp,
+                payload={
+                    "messageId": message_id,
+                    "sourceThreadId": source_thread_id,
+                    "sourceTaskName": source_task_name,
+                    "content": content,
+                    "clientRequestId": client_request_id,
+                },
+            )
+            apply_event(self._connection, event)
+        queued = lookup_agent_mailbox_message(
+            self._connection,
+            client_request_id,
+        )
+        if queued is None:
+            raise RuntimeError("queued Agent message is missing its projection")
+        return (
+            queued,
+            event,
+            pending_agent_mailbox_count(self._connection, target_thread_id),
+        )
+
+    def pending_agent_mailbox_messages(
+        self,
+        target_thread_id: str,
+    ) -> tuple[AgentMailboxMessage, ...]:
+        return pending_agent_mailbox_messages(self._connection, target_thread_id)
+
+    def pending_agent_mailbox_count(self, target_thread_id: str) -> int:
+        return pending_agent_mailbox_count(self._connection, target_thread_id)
 
     def thread_send_hop(self, run_id: str) -> int:
         """Read the cross-session hop count recorded for one Run."""
@@ -2373,6 +2499,31 @@ class SqliteRuntimeStore:
             ):
                 return self._item_payload_from_row(row, data=data)
         return None
+
+    def find_steer_item_by_client_request_id(
+        self,
+        request_id: str,
+    ) -> tuple[JsonObject, str] | None:
+        rows = self._connection.execute(
+            """
+            SELECT i.id, i.turn_id, i.run_id, i.ordinal, i.kind, i.role, i.status,
+                   i.content, i.created_at, i.updated_at, i.data_json, t.thread_id
+            FROM items i JOIN turns t ON t.id = i.turn_id
+            WHERE i.kind = 'message' AND i.role = 'user'
+              AND json_extract(i.data_json, '$.steer') = 1
+              AND json_extract(i.data_json, '$.clientRequestId') = ?
+            ORDER BY i.created_at DESC, i.id DESC
+            LIMIT 1
+            """,
+            (request_id,),
+        ).fetchall()
+        if not rows:
+            return None
+        row = rows[0]
+        data = json_loads(str(row["data_json"]))
+        if not isinstance(data, dict):
+            raise RuntimeError("steer Item data is invalid")
+        return self._item_payload_from_row(row, data=data), str(row["thread_id"])
 
     def append_steer_item_idempotent(
         self,

@@ -1043,15 +1043,35 @@ async def test_send_message_steers_active_agent_and_replays(tmp_path: Path) -> N
             message="focus on the verification step",
         )
         assert terminal_replay["accepted"] is True
+        assert terminal_replay["delivery"] == "steered"
+        assert terminal_replay["runId"] == run_id
 
-        with pytest.raises(AgentControlError) as idle:
-            await harness.service.send_message(
-                caller_thread_id=harness.parent_thread_id,
-                request_id="item_send_idle",
-                target=thread_id,
-                message="new work",
-            )
-        assert idle.value.code == "agent_not_running"
+        idle = await harness.service.send_message(
+            caller_thread_id=harness.parent_thread_id,
+            request_id="item_send_idle",
+            target=thread_id,
+            message="new work",
+        )
+        assert idle["delivery"] == "queued"
+        assert idle["pendingMailboxCount"] == 1
+
+        resumed = await harness.service.followup_task(
+            caller_thread_id=harness.parent_thread_id,
+            parent_run_id=harness.parent_run_id,
+            request_id="item_send_after_steer",
+            target=thread_id,
+            message="continue after the steer",
+            cancellation=CancellationToken(),
+        )
+        await _wait_for_status(harness.store, str(resumed["runId"]), {"completed"})
+        late_replay = await harness.service.send_message(
+            caller_thread_id=harness.parent_thread_id,
+            request_id="item_send_message",
+            target=thread_id,
+            message="focus on the verification step",
+        )
+        assert late_replay["delivery"] == "steered"
+        assert late_replay["runId"] == run_id
     finally:
         await harness.aclose()
 
@@ -1133,6 +1153,255 @@ async def test_followup_task_starts_work_and_resumes_closed_agent(tmp_path: Path
             ).fetchone()[0]
             == 3
         )
+    finally:
+        await harness.aclose()
+
+
+@pytest.mark.asyncio
+async def test_idle_agent_message_uses_durable_queue_mailbox(tmp_path: Path) -> None:
+    harness = _setup(
+        tmp_path,
+        provider=_DelayDispatchProvider(child_delay=0),
+        max_workers=3,
+    )
+    try:
+        child = await harness.service.spawn(
+            parent_run_id=harness.parent_run_id,
+            request_id="item_mailbox_spawn",
+            message="child task",
+            task_name="Mailbox child",
+            cancellation=CancellationToken(),
+        )
+        child_thread_id = str(child["threadId"])
+        await _wait_for_status(harness.store, str(child["runId"]), {"completed"})
+        turns_before = harness.store._connection.execute(
+            "SELECT COUNT(*) FROM turns WHERE thread_id = ?",
+            (child_thread_id,),
+        ).fetchone()[0]
+
+        queued = await harness.service.send_message(
+            caller_thread_id=harness.parent_thread_id,
+            request_id="item_mailbox_one",
+            target=child_thread_id,
+            message="first queued instruction",
+        )
+        assert queued["delivery"] == "queued"
+        assert queued["pendingMailboxCount"] == 1
+        assert queued["mailboxStatus"] == "pending"
+        assert harness.store._connection.execute(
+            "SELECT COUNT(*) FROM turns WHERE thread_id = ?",
+            (child_thread_id,),
+        ).fetchone()[0] == turns_before
+        assert len(harness.store.pending_agent_mailbox_messages(child_thread_id)) == 1
+
+        duplicate = await harness.service.send_message(
+            caller_thread_id=harness.parent_thread_id,
+            request_id="item_mailbox_one",
+            target=child_thread_id,
+            message="first queued instruction",
+        )
+        assert duplicate["mailboxMessageId"] == queued["mailboxMessageId"]
+        assert duplicate["pendingMailboxCount"] == 1
+        listed = await harness.service.list_agents(
+            caller_thread_id=harness.parent_thread_id,
+            path_prefix=None,
+        )
+        assert listed[0]["pendingMailboxCount"] == 1
+
+        harness.store.rebuild_projections()
+        rebuilt = harness.store.pending_agent_mailbox_messages(child_thread_id)
+        assert len(rebuilt) == 1
+        assert rebuilt[0].message_id == queued["mailboxMessageId"]
+        assert rebuilt[0].status == "pending"
+        assert "first queued instruction" in rebuilt[0].content
+
+        with pytest.raises(AgentControlError) as conflict:
+            await harness.service.send_message(
+                caller_thread_id=harness.parent_thread_id,
+                request_id="item_mailbox_one",
+                target=child_thread_id,
+                message="different instruction",
+            )
+        assert conflict.value.code == "agent_request_conflict"
+        queue_events = [
+            event
+            for event in harness.store.replay_events(0, 10_000)[0]
+            if event.type == "agent.message_queued"
+        ]
+        assert len(queue_events) == 1
+    finally:
+        await harness.aclose()
+
+
+@pytest.mark.asyncio
+async def test_followup_consumes_mailbox_fifo_and_retry_is_idempotent(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    harness = _setup(
+        tmp_path,
+        provider=_DelayDispatchProvider(child_delay=0),
+        max_workers=3,
+    )
+    try:
+        child = await harness.service.spawn(
+            parent_run_id=harness.parent_run_id,
+            request_id="item_mailbox_fifo_spawn",
+            message="child task",
+            task_name="Mailbox FIFO",
+            cancellation=CancellationToken(),
+        )
+        child_thread_id = str(child["threadId"])
+        await _wait_for_status(harness.store, str(child["runId"]), {"completed"})
+
+        first = await harness.service.send_message(
+            caller_thread_id=harness.parent_thread_id,
+            request_id="item_mailbox_fifo_one",
+            target=child_thread_id,
+            message="mailbox instruction one",
+        )
+        second = await harness.service.send_message(
+            caller_thread_id=harness.parent_thread_id,
+            request_id="item_mailbox_fifo_two",
+            target=child_thread_id,
+            message="mailbox instruction two",
+        )
+        assert first["pendingMailboxCount"] == 1
+        assert second["pendingMailboxCount"] == 2
+
+        followup = await harness.service.followup_task(
+            caller_thread_id=harness.parent_thread_id,
+            parent_run_id=harness.parent_run_id,
+            request_id="item_mailbox_followup",
+            target=child_thread_id,
+            message="continue after queued instructions",
+            cancellation=CancellationToken(),
+        )
+        assert followup["mailboxMessageCount"] == 2
+        assert followup["mailboxMessageIds"] == [
+            first["mailboxMessageId"],
+            second["mailboxMessageId"],
+        ]
+        assert followup["pendingMailboxCount"] == 0
+        assert harness.store.pending_agent_mailbox_messages(child_thread_id) == ()
+        content = harness.store.get_submission_user_content(str(followup["runId"]))
+        assert content.index("mailbox instruction one") < content.index(
+            "mailbox instruction two"
+        )
+        assert content.index("mailbox instruction two") < content.index(
+            "continue after queued instructions"
+        )
+
+        consumed_events = [
+            event
+            for event in harness.store.replay_events(0, 10_000)[0]
+            if event.type == "agent.message_consumed"
+        ]
+        assert len(consumed_events) == 1
+        assert consumed_events[0].payload["messageIds"] == [
+            first["mailboxMessageId"],
+            second["mailboxMessageId"],
+        ]
+        harness.store.rebuild_projections()
+        consumed_records = [
+            harness.store.agent_mailbox_message_by_client_request_id(
+                f"agent-message:item_mailbox_fifo_one:{child_thread_id}"
+            ),
+            harness.store.agent_mailbox_message_by_client_request_id(
+                f"agent-message:item_mailbox_fifo_two:{child_thread_id}"
+            ),
+        ]
+        assert all(record is not None for record in consumed_records)
+        assert all(record.status == "consumed" for record in consumed_records if record)
+        assert harness.store.pending_agent_mailbox_messages(child_thread_id) == ()
+
+        await _wait_for_status(harness.store, str(followup["runId"]), {"completed"})
+
+        def fail_resolve(*_args: object) -> ProviderExecutionSnapshot:
+            raise AssertionError("idempotent follow-up retry revalidated the model profile")
+
+        monkeypatch.setattr(harness.service, "_resolve_execution", fail_resolve)
+        turn_count = harness.store._connection.execute(
+            "SELECT COUNT(*) FROM turns WHERE thread_id = ?",
+            (child_thread_id,),
+        ).fetchone()[0]
+        retried = await harness.service.followup_task(
+            caller_thread_id=harness.parent_thread_id,
+            parent_run_id=harness.parent_run_id,
+            request_id="item_mailbox_followup",
+            target=child_thread_id,
+            message="continue after queued instructions",
+            cancellation=CancellationToken(),
+        )
+        assert retried["runId"] == followup["runId"]
+        assert retried["mailboxMessageIds"] == followup["mailboxMessageIds"]
+        assert harness.store._connection.execute(
+            "SELECT COUNT(*) FROM turns WHERE thread_id = ?",
+            (child_thread_id,),
+        ).fetchone()[0] == turn_count
+
+        with pytest.raises(AgentControlError) as conflict:
+            await harness.service.followup_task(
+                caller_thread_id=harness.parent_thread_id,
+                parent_run_id=harness.parent_run_id,
+                request_id="item_mailbox_followup",
+                target=child_thread_id,
+                message="different follow-up",
+                cancellation=CancellationToken(),
+            )
+        assert conflict.value.code == "agent_request_conflict"
+    finally:
+        await harness.aclose()
+
+
+@pytest.mark.asyncio
+async def test_closed_agent_mailbox_survives_until_followup_resumes(tmp_path: Path) -> None:
+    harness = _setup(
+        tmp_path,
+        provider=_DelayDispatchProvider(child_delay=0),
+        max_workers=3,
+    )
+    try:
+        child = await harness.service.spawn(
+            parent_run_id=harness.parent_run_id,
+            request_id="item_mailbox_closed_spawn",
+            message="child task",
+            task_name="Closed mailbox",
+            cancellation=CancellationToken(),
+        )
+        child_thread_id = str(child["threadId"])
+        await _wait_for_status(harness.store, str(child["runId"]), {"completed"})
+        closed = await harness.service.close_agent(
+            caller_thread_id=harness.parent_thread_id,
+            target=child_thread_id,
+        )
+        assert child_thread_id in closed["closedAgentIds"]
+
+        queued = await harness.service.send_message(
+            caller_thread_id=harness.parent_thread_id,
+            request_id="item_mailbox_closed_message",
+            target=child_thread_id,
+            message="work for later",
+        )
+        assert queued["delivery"] == "queued"
+        assert queued["pendingMailboxCount"] == 1
+
+        resumed = await harness.service.followup_task(
+            caller_thread_id=harness.parent_thread_id,
+            parent_run_id=harness.parent_run_id,
+            request_id="item_mailbox_closed_followup",
+            target=child_thread_id,
+            message="resume closed agent",
+            cancellation=CancellationToken(),
+        )
+        assert resumed["mailboxMessageCount"] == 1
+        listed = await harness.service.list_agents(
+            caller_thread_id=harness.parent_thread_id,
+            path_prefix=None,
+        )
+        assert listed[0]["archivedAt"] is None
+        assert listed[0]["pendingMailboxCount"] == 0
+        await _wait_for_status(harness.store, str(resumed["runId"]), {"completed"})
     finally:
         await harness.aclose()
 
@@ -1740,3 +2009,67 @@ def test_tool_registry_contains_agent_control_surface_once() -> None:
         True,
         True,
     ]
+
+
+@pytest.mark.asyncio
+async def test_agent_tools_project_mailbox_delivery_and_followup_receipts() -> None:
+    backend = _RecordingBackend(
+        {},
+        {},
+        send_payload={
+            "accepted": True,
+            "delivery": "queued",
+            "threadId": "thread_child",
+            "runId": "",
+            "taskName": "root/child",
+            "nickname": "Child",
+            "status": "completed",
+            "providerId": "scripted",
+            "modelId": "scripted-v1",
+            "reasoningEffort": "high",
+            "mailboxMessageId": "mailbox_one",
+            "mailboxStatus": "pending",
+            "pendingMailboxCount": 2,
+        },
+        followup_payload={
+            "accepted": True,
+            "threadId": "thread_child",
+            "turnId": "turn_followup",
+            "runId": "run_followup",
+            "taskName": "root/child",
+            "nickname": "Child",
+            "status": "queued",
+            "providerId": "scripted",
+            "modelId": "scripted-v1",
+            "reasoningEffort": "high",
+            "mailboxMessageCount": 2,
+            "mailboxMessageIds": ["mailbox_one", "mailbox_two"],
+            "pendingMailboxCount": 0,
+        },
+    )
+    context = ToolExecutionContext("run_parent", 1, "item_control", "thread_parent", None)
+    sent = await SendMessageTool(backend).execute(
+        ToolCall("call_send", "send_message", {"target": "root/child", "message": "later"}),
+        cancellation=CancellationToken(),
+        context=context,
+    )
+    assert sent.ok
+    assert sent.output == (
+        "Queued guidance for Agent root/child; "
+        "it will be delivered before the next follow-up task."
+    )
+    assert sent.details["delivery"] == "queued"
+    assert sent.details["mailboxMessageId"] == "mailbox_one"
+    assert sent.details["mailboxStatus"] == "pending"
+    assert sent.details["pendingMailboxCount"] == 2
+
+    followed = await FollowupTaskTool(backend).execute(
+        ToolCall("call_followup", "followup_task", {"target": "root/child", "message": "go"}),
+        cancellation=CancellationToken(),
+        context=context,
+    )
+    assert followed.ok
+    assert "2 queued message(s)" in followed.output
+    assert followed.details["mailboxMessageCount"] == 2
+    assert followed.details["mailboxMessageIds"] == ["mailbox_one", "mailbox_two"]
+    assert followed.details["pendingMailboxCount"] == 0

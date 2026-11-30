@@ -102,6 +102,13 @@ def test_agent_tree_resolves_root_includes_closed_agents_and_profiles(tmp_path: 
         )
         store.terminalize_run(child_turn.run_id, "completed")
         service.archive({"threadId": child.id})
+        store.queue_agent_message(
+            target_thread_id=sibling.id,
+            source_thread_id=root.id,
+            source_task_name="root",
+            content="queued for writer",
+            client_request_id="tree-mailbox-message",
+        )
 
         from_root = service.agent_tree({"threadId": root.id})
         from_closed_child = service.agent_tree({"threadId": child.id})
@@ -126,6 +133,7 @@ def test_agent_tree_resolves_root_includes_closed_agents_and_profiles(tmp_path: 
         assert by_id[grandchild.id]["depth"] == 2
         assert by_id[grandchild.id]["reasoningEffort"] == "low"
         assert by_id[sibling.id]["archivedAt"] is None
+        assert by_id[sibling.id]["pendingMailboxCount"] == 1
     finally:
         store.close()
 

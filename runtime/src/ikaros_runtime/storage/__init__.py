@@ -1,5 +1,6 @@
 """SQLite Runtime persistence facade."""
 
+from .agent_mailbox import AgentMailboxMessage
 from .history_read import (
     SettledThreadItem,
     SettledThreadItemCursor,
@@ -9,6 +10,7 @@ from .history_read import (
 from .store import SqliteRuntimeStore
 
 __all__ = [
+    "AgentMailboxMessage",
     "SettledThreadItem",
     "SettledThreadItemCursor",
     "SqliteRuntimeStore",

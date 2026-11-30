@@ -16,8 +16,9 @@ from ..agent_constants import AGENT_TASK_NAME_MAX_CHARS, MAX_WAIT_AGENT_TIMEOUT_
 from ..agent_identity import AgentIdentity, AgentThreadSnapshot
 from ..agent_notice import AGENT_NOTICE_STATUSES
 from ..cancellation import CancellationToken
-from ..domain import CommandOutcome, JsonObject, PreparedTurn
+from ..domain import CommandOutcome, JournalEvent, JsonObject, PreparedTurn
 from ..run_input import ProviderExecutionSnapshot, RunConfig, RunConfigTemplate
+from ..storage.agent_mailbox import AgentMailboxMessage
 from ..storage.store import SqliteRuntimeStore
 from .models import AgentControlError
 from .registry import AgentRegistry
@@ -300,6 +301,22 @@ class AgentControlService:
         target: str,
         message: str,
     ) -> JsonObject:
+        async with self._start_lock:
+            return await self._send_message_locked(
+                caller_thread_id=caller_thread_id,
+                request_id=request_id,
+                target=target,
+                message=message,
+            )
+
+    async def _send_message_locked(
+        self,
+        *,
+        caller_thread_id: str,
+        request_id: str,
+        target: str,
+        message: str,
+    ) -> JsonObject:
         if not message.strip():
             raise AgentControlError("invalid_arguments", "message must be non-empty")
         record = self._registry.resolve(
@@ -307,53 +324,106 @@ class AgentControlService:
             target=target,
             include_closed=True,
         )
-        content = self._communication_content(
+        source_task_name, content = self._communication(
             caller_thread_id=caller_thread_id,
             kind="message",
             message=message,
         )
         client_request_id = f"agent-message:{request_id}:{record.thread_id}"
-        existing = (
-            self._store.find_steer_item(record.latest_run_id, client_request_id)
-            if record.latest_run_id is not None
-            else None
+
+        mailbox_existing = self._store.agent_mailbox_message_by_client_request_id(
+            client_request_id
         )
-        if existing is not None:
-            if existing["content"] != content:
-                raise AgentControlError(
-                    "agent_request_conflict",
-                    "Message request ID was already used with different content",
-                )
+        if mailbox_existing is not None:
+            queued, _event, pending_count = self._queue_agent_message(
+                record=record,
+                source_thread_id=caller_thread_id,
+                source_task_name=source_task_name,
+                content=content,
+                client_request_id=client_request_id,
+            )
             return self._message_payload(
                 record,
                 run_id=record.latest_run_id or "",
+                delivery="queued",
+                mailbox_message_id=queued.message_id,
+                mailbox_status=queued.status,
+                pending_mailbox_count=pending_count,
+            )
+
+        steer_existing = self._store.find_steer_item_by_client_request_id(
+            client_request_id
+        )
+        if steer_existing is not None:
+            existing, existing_thread_id = steer_existing
+            if (
+                existing_thread_id != record.thread_id
+                or existing["content"] != content
+            ):
+                raise AgentControlError(
+                    "agent_request_conflict",
+                    "Message request ID was already used with different parameters",
+                )
+            return self._message_payload(
+                record,
+                run_id=str(existing["runId"]),
                 delivery="steered",
             )
-        if record.closed:
-            raise AgentControlError("agent_closed", "Agent is closed")
+
         if (
-            record.latest_run_id is None
-            or record.latest_run_status not in {"queued", "running"}
+            not record.closed
+            and record.latest_run_id is not None
+            and record.latest_run_status in {"queued", "running"}
         ):
-            raise AgentControlError(
-                "agent_not_running",
-                "Agent has no queued or running Run to receive a message",
+            accepted = await self._steer_run(
+                record.latest_run_id,
+                content,
+                client_request_id,
             )
-        accepted = await self._steer_run(
-            record.latest_run_id,
-            content,
-            client_request_id,
+            if accepted:
+                return self._message_payload(
+                    record,
+                    run_id=record.latest_run_id,
+                    delivery="steered",
+                )
+
+        queued, event, pending_count = self._queue_agent_message(
+            record=record,
+            source_thread_id=caller_thread_id,
+            source_task_name=source_task_name,
+            content=content,
+            client_request_id=client_request_id,
         )
-        if not accepted:
-            raise AgentControlError(
-                "agent_not_running",
-                "Agent Run settled before the message could be delivered",
-            )
+        if event is not None:
+            await self._publish(event)
         return self._message_payload(
             record,
-            run_id=record.latest_run_id,
-            delivery="steered",
+            run_id=record.latest_run_id or "",
+            delivery="queued",
+            mailbox_message_id=queued.message_id,
+            mailbox_status=queued.status,
+            pending_mailbox_count=pending_count,
         )
+
+    def _queue_agent_message(
+        self,
+        *,
+        record: AgentThreadSnapshot,
+        source_thread_id: str,
+        source_task_name: str,
+        content: str,
+        client_request_id: str,
+    ) -> tuple[AgentMailboxMessage, JournalEvent | None, int]:
+        try:
+            return self._store.queue_agent_message(
+                target_thread_id=record.thread_id,
+                source_thread_id=source_thread_id,
+                source_task_name=source_task_name,
+                content=content,
+                client_request_id=client_request_id,
+            )
+        except ValueError as error:
+            raise AgentControlError("agent_request_conflict", str(error)) from error
 
     async def followup_task(
         self,
@@ -398,33 +468,64 @@ class AgentControlService:
     ) -> JsonObject:
         if not message.strip():
             raise AgentControlError("invalid_arguments", "message must be non-empty")
-        parent_config = self._store.get_run_config(parent_run_id)
         record = self._registry.resolve(
             caller_thread_id=caller_thread_id,
             target=target,
             include_closed=True,
         )
-        thread = self._store.get_thread(record.thread_id).thread
-        base_config = parent_config
-        if record.latest_run_id is not None:
-            with suppress(LookupError):
-                base_config = self._store.get_run_config(record.latest_run_id)
-        content = self._communication_content(
+        source_task_name, task_content = self._communication(
             caller_thread_id=caller_thread_id,
             kind="task",
             message=message,
         )
         client_request_id = f"agent-followup:{request_id}:{record.thread_id}"
-        existing = self._store.find_turn_by_client_request_id(
-            thread_id=record.thread_id,
-            branch_id=thread.default_branch_id,
-            content=content,
-            provider_id=base_config.provider_id,
-            model_id=base_config.model_id,
-            client_request_id=client_request_id,
+        existing_request = self._store.find_turn_request_by_client_request_id(
+            client_request_id
         )
-        if existing is not None:
-            return self._followup_payload(existing, record)
+        if existing_request is not None:
+            existing, user_data = existing_request
+            metadata = user_data.get("agentFollowup")
+            expected_metadata = {
+                "sourceThreadId": caller_thread_id,
+                "targetThreadId": record.thread_id,
+                "taskContent": task_content,
+                "requestedProviderId": provider_id,
+                "requestedModelId": model_id,
+                "requestedReasoningEffort": reasoning_effort,
+            }
+            if (
+                existing.thread_id != record.thread_id
+                or not isinstance(metadata, dict)
+                or any(metadata.get(key) != value for key, value in expected_metadata.items())
+            ):
+                raise AgentControlError(
+                    "agent_request_conflict",
+                    "Follow-up request ID was already used with different parameters",
+                )
+            raw_message_ids = user_data.get("agentMailboxMessageIds", [])
+            if (
+                not isinstance(raw_message_ids, list)
+                or any(
+                    not isinstance(message_id, str) or not message_id
+                    for message_id in raw_message_ids
+                )
+            ):
+                raise AgentControlError(
+                    "agent_request_conflict",
+                    "Follow-up request mailbox metadata is invalid",
+                )
+            return self._followup_payload(
+                existing,
+                record,
+                mailbox_message_ids=tuple(raw_message_ids),
+            )
+
+        parent_config = self._store.get_run_config(parent_run_id)
+        thread = self._store.get_thread(record.thread_id).thread
+        base_config = parent_config
+        if record.latest_run_id is not None:
+            with suppress(LookupError):
+                base_config = self._store.get_run_config(record.latest_run_id)
         selection = self._execution_selection(
             base_config=base_config,
             provider_id=provider_id,
@@ -448,29 +549,61 @@ class AgentControlService:
                 outcome = self._threads.unarchive({"threadId": record.thread_id})
                 for event in outcome.events_after_ack:
                     await self._publish(event)
+            mailbox_messages = self._store.pending_agent_mailbox_messages(record.thread_id)
+            mailbox_message_ids = tuple(message.message_id for message in mailbox_messages)
+            content = (
+                "\n".join(
+                    (
+                        *(message.content for message in mailbox_messages),
+                        task_content,
+                    )
+                )
+                if mailbox_messages
+                else task_content
+            )
+            user_item_data: JsonObject = {
+                "agentFollowup": {
+                    "sourceThreadId": caller_thread_id,
+                    "targetThreadId": record.thread_id,
+                    "taskContent": task_content,
+                    "requestedProviderId": provider_id,
+                    "requestedModelId": model_id,
+                    "requestedReasoningEffort": reasoning_effort,
+                    "sourceTaskName": source_task_name,
+                }
+            }
             prepared = self._store.prepare_turn(
                 thread_id=record.thread_id,
                 branch_id=thread.default_branch_id,
                 content=content,
                 run_config_template=selection.template,
                 client_request_id=client_request_id,
+                user_item_data=user_item_data,
+                agent_mailbox_message_ids=mailbox_message_ids,
             )
             if not prepared.newly_created:
                 capacity.release()
-                return self._followup_payload(prepared, record)
+                return self._followup_payload(
+                    prepared,
+                    record,
+                    mailbox_message_ids=mailbox_message_ids,
+                )
             for event in prepared.initial_events:
                 await self._publish(event)
             self._terminal_events[prepared.run_id] = asyncio.Event()
             try:
                 await self._enqueue(prepared.run_id, capacity)
             except Exception as error:
-                capacity.release()
                 self._release_run(prepared.run_id)
                 raise AgentControlError(
                     "agent_unavailable",
                     f"Failed to enqueue follow-up Agent Run: {error}",
                 ) from error
-            return self._followup_payload(prepared, record)
+            return self._followup_payload(
+                prepared,
+                record,
+                mailbox_message_ids=mailbox_message_ids,
+            )
         except BaseException:
             capacity.release()
             raise
@@ -744,6 +877,25 @@ class AgentControlService:
             template=replace(base_config.template, provider=provider)
         )
 
+    def _communication(
+        self,
+        *,
+        caller_thread_id: str,
+        kind: AgentMessageKind,
+        message: str,
+    ) -> tuple[str, str]:
+        identity = self._store.agent_identity(caller_thread_id)
+        source_task_name = identity.path if identity is not None else "root"
+        return (
+            source_task_name,
+            render_agent_message_content(
+                kind=kind,
+                source_thread_id=caller_thread_id,
+                source_task_name=source_task_name,
+                message=message,
+            ),
+        )
+
     def _communication_content(
         self,
         *,
@@ -751,13 +903,12 @@ class AgentControlService:
         kind: AgentMessageKind,
         message: str,
     ) -> str:
-        identity = self._store.agent_identity(caller_thread_id)
-        return render_agent_message_content(
+        _source_task_name, content = self._communication(
+            caller_thread_id=caller_thread_id,
             kind=kind,
-            source_thread_id=caller_thread_id,
-            source_task_name=identity.path if identity is not None else "root",
             message=message,
         )
+        return content
 
     def _message_payload(
         self,
@@ -765,6 +916,9 @@ class AgentControlService:
         *,
         run_id: str,
         delivery: str,
+        mailbox_message_id: str | None = None,
+        mailbox_status: str | None = None,
+        pending_mailbox_count: int | None = None,
     ) -> JsonObject:
         return {
             "accepted": True,
@@ -777,25 +931,38 @@ class AgentControlService:
             "providerId": record.provider_id,
             "modelId": record.model_id,
             "reasoningEffort": record.reasoning_effort,
+            "mailboxMessageId": mailbox_message_id,
+            "mailboxStatus": mailbox_status,
+            "pendingMailboxCount": (
+                pending_mailbox_count
+                if pending_mailbox_count is not None
+                else record.pending_mailbox_count
+            ),
         }
 
     def _followup_payload(
         self,
         prepared: PreparedTurn,
         record: AgentThreadSnapshot,
+        *,
+        mailbox_message_ids: tuple[str, ...] = (),
     ) -> JsonObject:
         config = self._store.get_run_config(prepared.run_id)
+        current = self._registry.get(prepared.thread_id) or record
         return {
             "accepted": True,
             "threadId": prepared.thread_id,
             "turnId": prepared.turn_id,
             "runId": prepared.run_id,
-            "taskName": record.path,
-            "nickname": record.nickname,
+            "taskName": current.path,
+            "nickname": current.nickname,
             "status": self._store.run_status(prepared.run_id),
             "providerId": config.provider_id,
             "modelId": config.model_id,
             "reasoningEffort": config.reasoning_effort,
+            "mailboxMessageCount": len(mailbox_message_ids),
+            "mailboxMessageIds": list(mailbox_message_ids),
+            "pendingMailboxCount": current.pending_mailbox_count,
         }
 
     def _payload(self, record: AgentThreadSnapshot, *, timed_out: bool) -> JsonObject:

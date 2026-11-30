@@ -43,6 +43,10 @@ def test_fresh_database_creates_one_canonical_schema(tmp_path: Path) -> None:
             row["name"]
             for row in store._connection.execute("PRAGMA table_info(agent_notices)")
         }
+        mailbox_columns = {
+            row["name"]
+            for row in store._connection.execute("PRAGMA table_info(agent_mailbox)")
+        }
         indexes = {
             row["name"]
             for row in store._connection.execute(
@@ -65,6 +69,7 @@ def test_fresh_database_creates_one_canonical_schema(tmp_path: Path) -> None:
             "model_usages",
             "file_changes",
             "agent_notices",
+            "agent_mailbox",
         } <= tables
         assert {"turn_id", "run_id", "item_id", "schema_version"} <= event_columns
         assert {
@@ -77,6 +82,19 @@ def test_fresh_database_creates_one_canonical_schema(tmp_path: Path) -> None:
             "status",
             "content",
         } <= notice_columns
+        assert {
+            "message_id",
+            "seq",
+            "target_thread_id",
+            "source_thread_id",
+            "source_task_name",
+            "content",
+            "client_request_id",
+            "status",
+            "consumed_run_id",
+            "consumed_event_seq",
+            "consumed_by_followup_request_id",
+        } <= mailbox_columns
         assert {
             "client_request_id",
             "workspace_json",
@@ -145,6 +163,8 @@ def test_fresh_database_creates_one_canonical_schema(tmp_path: Path) -> None:
             "model_usages_completed_at_idx",
             "model_usages_activity_date_idx",
             "model_calls_execution_step_idx",
+            "agent_mailbox_pending_idx",
+            "agent_mailbox_consumed_request_idx",
         } <= indexes
     finally:
         store.close()

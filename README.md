@@ -20,7 +20,7 @@ Skill 扩展和多 Provider 模型接入，不局限于编码场景。
 - [4. 桌面客户端](#4-桌面客户端)
 - [5. 界面交互细节](#5-界面交互细节)
 - [6. Runtime](#6-runtime)
-- [7. RPC 接口参考](#7-rpc-接口参考协议-17共-37-个方法)
+- [7. RPC 接口参考](#7-rpc-接口参考协议-18共-37-个方法)
 - [8. 数据库表结构（列级）](#8-数据库表结构列级)
 - [9. 数据目录](#9-数据目录)
 - [10. 验证与测试现状](#10-验证与测试现状)
@@ -276,8 +276,9 @@ uv run --project runtime python -m ikaros_runtime.protocol.generate --check
 
 `agent_control/`（持久化 Agent 控制面）：
 
-- `control.py` — `AgentControlService`：spawn / wait / list / interrupt / close 的领域编排；
-  spawn 容量先准入、目标子树关闭、终态通知与工具回执均通过 Journal/投影收口。
+- `control.py` — `AgentControlService`：spawn / wait / list / send / followup / interrupt /
+  close 的领域编排；spawn 容量先准入、active Run steer、idle/closed mailbox 排队、
+  目标子树关闭、终态通知与工具回执均通过 Journal/投影收口。
 - `registry.py` — 基于 SQLite 的 Agent tree 查询与 target resolver：threadId、canonical /
   caller-relative path、nickname/title；歧义、自身目标与 closed Agent 显式报错。
 - `models.py` — 控制面稳定错误类型与错误码。
@@ -303,7 +304,7 @@ uv run --project runtime python -m ikaros_runtime.protocol.generate --check
 - `generate.py` — 生成 `runtime-protocol.json` 与 Desktop 侧 TS 常量；支持 `--check`。
 - `jsonrpc.py` — JSON-RPC 信封与错误对象构造。
 - `router.py` — 方法派发：37 个 RPC → 各服务；错误码映射（-32602 / -32010 / -32020）。
-- `spec.py` — 协议注册表：版本 17、37 方法、16 事件、27 工具 ID（手工维护唯一来源）。
+- `spec.py` — 协议注册表：版本 18、37 方法、18 事件、27 工具 ID（手工维护唯一来源）。
 
 `providers/`：
 
@@ -358,7 +359,7 @@ uv run --project runtime python -m ikaros_runtime.protocol.generate --check
 
 - `__init__.py` — 存储门面导出。
 - `agent_notices.py` — `agent.notice` 的投影读写，以及转为模型可见 Context Item 的适配。
-- `agent_threads.py` — Agent tree 的只读投影：root/subtree 遍历、target 数据、latest Run 状态、持久化 active child 计数。
+- `agent_threads.py` — Agent tree 的只读投影：root/subtree 遍历、target 数据、latest Run 状态、pending mailbox 计数与持久化 active child 计数。
 - `context_history.py` — 模型可见历史的分页 SQLite 读取与装配。
 - `file_changes.py` — 按 Tool Call 查询不可变文件变更捕获。
 - `history_read.py` — `history_read` 的存储实现（41 条 / 24,000 字符边界）。
@@ -369,7 +370,8 @@ uv run --project runtime python -m ikaros_runtime.protocol.generate --check
 - `maintenance.py` — check / backup / repair 的完整实现与校验流程。
 - `processes.py` — 进程事实读取；重启恢复只回放观察，永不启动命令。
 - `projections.py` — 投影重建与一致性校验。
-- `schema.py` — state.db schema 21 的规范 DDL。
+- `agent_mailbox.py` — queue-only mailbox：按 Journal seq 排序、request ID 幂等、消费 metadata 与 pending 查询。
+- `schema.py` — state.db schema 22 的规范 DDL。
 - `session_provenance.py` — Memory 来源 Item 的只读校验（schema 1）。
 - `store.py` — 主 SQLite 存储：Threads/Turns/Runs/Items/Journal/
   进程/文件/usage 的全部查询与事务。
@@ -456,7 +458,8 @@ uv run --project runtime python -m ikaros_runtime.protocol.generate --check
 - `test_protocol_router.py` — 方法派发与错误码测试。
 - `test_runtime_lock.py` — 单实例锁测试。
 - `test_scheduler_concurrency.py` — worker 池、同 Thread 串行与恢复调度测试。
-- `test_schema.py` — schema 21 校验测试。
+- `test_agent_mailbox.py` — mailbox 重启、幂等、顺序、事务回滚与 projection rebuild 测试。
+- `test_schema.py` — schema 22 校验测试。
 - `test_search_tools.py` — glob / grep / list 检索工具测试。
 - `test_security.py` — 凭据、安全响应与脱敏边界测试。
 - `test_server.py` — WebSocket 服务与连接测试。
@@ -649,8 +652,8 @@ uv run --project runtime python -m ikaros_runtime.protocol.generate --check
   新 Turn；取消归档后恢复。
 - 搜索：先加载活动 Thread 目录，再在渲染端按标题过滤；不搜索消息正文。
 - Agent tree：从 ThreadPanel 当前根/子 Thread 通过 `agent.tree` 加载完整根树；
-  节点按 depth/taskName 稳定排序，显示运行状态、模型、reasoning 与关闭态，点击即可
-  切换面板 Thread。子 Agent Thread 仍不进入主侧栏。
+  节点按 depth/taskName 稳定排序，显示运行状态、模型、reasoning、pending mailbox
+  数量与关闭态，点击即可切换面板 Thread。子 Agent Thread 仍不进入主侧栏。
 - 冷启动：只读活动目录与其事件水位线，然后增量追赶；不重放整个 Journal。
 
 ### 4.3 Projects 与 Workspace
@@ -892,9 +895,9 @@ Electron main 在 `ipc.ts` 中注册全部通道：
 
 ### 6.2 协议与 RPC
 
-- 协议版本 17，JSON-RPC 2.0，服务名 `ikaros-runtime`；初始化方法 `initialize`，
+- 协议版本 18，JSON-RPC 2.0，服务名 `ikaros-runtime`；初始化方法 `initialize`，
   事件通知方法 `event`。
-- 规模：37 个 post-initialize RPC 方法、16 种持久化事件类型、27 个 provider
+- 规模：37 个 post-initialize RPC 方法、18 种持久化事件类型、27 个 provider
   工具 ID；由 `protocol/spec.py` 生成 `runtime-protocol.json` 与 Desktop 字面量
   联合类型；两端共用 `golden-trace.json`（约 165 KB）做协议回归。
 - RPC 方法清单：
@@ -906,8 +909,9 @@ Electron main 在 `ipc.ts` 中注册全部通道：
   `skill.set_enabled` / `memory.create` / `memory.correct` / `memory.forget` /
   `memory.list` / `memory.get` / `file.preview` / `file.change.get` /
   `process.read` / `process.stop` / `usage.read` / `runtime.shutdown`。
-- 持久化事件类型（16）：`thread.created`、`thread.renamed`、`thread.archived`、
-  `thread.unarchived`、`agent.notice`、`run.state_changed`、`item.started`、`item.delta`、
+- 持久化事件类型（18）：`thread.created`、`thread.renamed`、`thread.archived`、
+  `thread.unarchived`、`agent.notice`、`agent.message_queued`、`agent.message_consumed`、
+  `run.state_changed`、`item.started`、`item.delta`、
   `item.completed`、`file.change_recorded`、`process.recorded`、
   `model.input_prepared`、`context.compacted`、`model.response_finished`、
   `run.settled`、`run.steered`。
@@ -926,7 +930,7 @@ Electron main 在 `ipc.ts` 中注册全部通道：
 
 ### 6.3 存储与数据
 
-- `state.db`：SQLite，schema 21；Journal Event schema 14。保存 Threads/Branches/
+- `state.db`：SQLite，schema 22；Journal Event schema 15。保存 Threads/Branches/
   Turns/Runs/Items、事件 Journal、RunConfig、ContextRevision、StepInput 审计、
   usage、进程与文件操作事实；投影可从 Journal 重建。
 - `memory.db`：独立 schema 3；有自己的连接、事务、revision、操作回执与后台
@@ -942,8 +946,8 @@ Electron main 在 `ipc.ts` 中注册全部通道：
   - `storage check`：校验 schema、Journal 顺序、投影可重建性；
   - `storage backup`：SQLite Backup API（包含已提交 WAL），拒绝覆盖目标；
   - `storage repair-projections`：先产出修复前备份，再在单事务里重建派生表。
-- 数据策略：只支持当前格式（config 2 / state schema 21 / Journal 14 / channel 1 /
-  protocol 17 / memory 3）；不兼容的开发数据以"需要重置"错误失败，需要显式重建；
+- 数据策略：只支持当前格式（config 2 / state schema 22 / Journal 15 / channel 1 /
+  protocol 18 / memory 3）；不兼容的开发数据以"需要重置"错误失败，需要显式重建；
   更新代码不会动配置、Skills 与桌面偏好，`memory.db` 只在 schema 版本不符时
   要求显式重置。
 
@@ -990,15 +994,16 @@ Electron main 在 `ipc.ts` 中注册全部通道：
 - 子 Run 终态写入 `agent.notice` Journal 事件与 `agent_notices` 投影，并在父 Thread
   的下一轮上下文中以 `<subagent_notification>` fragment 出现；父 Run 关系同样来自
   持久化身份，Runtime 重启后仍可定位通知与 Agent tree。普通收集仍可用 `thread_read`。
-- Agent 通信：`send_message` 面向已有 queued/running Run，把 source Thread/taskName
-  包装后的消息持久化为 `run.steered`，下一模型输入可见；同一工具调用重放幂等。
-  `followup_task` 面向 idle Agent 或 closed Agent：先预留 scheduler capacity，再创建
-  新 Turn/Run；closed Thread 会先显式恢复。follow-up 默认使用目标 Agent 的执行配置。
-  目标 active 时返回 `agent_busy`，没有容量时
-  返回 `agent_capacity_limit`。
-- 当前通信边界：`send_message` 不创建 idle/closed Agent 的延迟 mailbox；需要启动新工作
-  时使用 `followup_task`。Agent 消息与 completion notice 都是模型可见的 contextual data，
-  不能覆盖 Runtime 指令或工具权限。
+- Agent 通信：`send_message` 面向 queued/running Run 时把 source Thread/taskName
+  包装后的消息持久化为 `run.steered`；目标 idle/closed 或 Run 在投递前结算时，改为
+  写入 `agent.message_queued` 与 `agent_mailbox`，返回 `delivery="queued"`，不创建 Turn、
+  不唤醒 Agent。同一 request ID 在后续 Run 重放仍返回原投递结果。
+  `followup_task` 启动新 Run 时先把目标 Thread 的全部 pending mailbox 消息按 Journal
+  seq FIFO 放在 task 前，并在创建 Turn/Run 的同一事务追加 `agent.message_consumed`；
+  closed Thread 会先显式恢复。目标 active 时返回 `agent_busy`，没有容量时返回
+  `agent_capacity_limit`。
+- `list_agents` / `agent.tree` 返回 `pendingMailboxCount`；mailbox 是模型可见的 contextual
+  data，不能覆盖 Runtime 指令或工具权限。
 - 无总模型调用次数/时长上限；可手动取消；单次 Provider 请求有超时；资源清理
   有界。
 - 失败/取消的 Run 向后续对话提供：已持久化的工具结果 + 独立的 Runtime 状态块
@@ -1096,9 +1101,9 @@ Electron main 在 `ipc.ts` 中注册全部通道：
 | `memory` | `action`（`save` / `search` / `update` / `forget`）。save：`content`（≤2,048 字符）、`kind`（fact / preference / relationship / project）、`scope`（global / workspace）；search：`query`（非空）、可选 `limit`（1–8，默认 5）；update：`memoryId` + `content`（不得改 kind/scope）；forget：`memoryId` | save/update 复用 `memory.create` / `memory.correct` 的校验、凭据保护、来源捕获与幂等路径：`clientRequestId` 由工具调用 Item ID 派生，来源指向触发本次 Run 的 User Item（工具调用 Item 尚未结算），workspace scope 的 key 由 Runtime 从 Run 的 Workspace 派生；search 复用 `MemoryRetriever`，只读且不改变每 Run 冻结的召回集合，返回 id / kind / scope / revision / content，正文总量 ≤6,000 字符，超限显式截断；forget 按 ID 追加内容抹除墓碑，删除只由显式 forget 触发 |
 | `spawn_agent` | `message`（非空字符串）、`task_name`（1–200 字符）、可选 `provider_id` + `model_id`（必须成对）、可选 `reasoning_effort` | 先预留 scheduler 子 Agent 槽位，再创建 origin=`agent` 的子 Thread + 子 Run；受理后立即返回 `taskName` / `nickname` / `threadId` / `runId` / `status` 与 effective provider/model/reasoning。缺省继承父 Run；目标模型须已启用并支持工具；父 Run 完成或取消不撤回已受理子 Run；无容量返回 `agent_capacity_limit`；同一工具调用重放幂等 |
 | `wait_agent` | `target`、可选 `timeoutMs`（1–300,000，默认 30,000） | 按统一 Agent target 等待最新 Run 进入终态；返回当前 status、summary、latest provider/model/reasoning 与 `timedOut`，超时不取消子 Run；等待期间只让出事件循环，不伪造完成 |
-| `send_message` | `target`、`message`（非空字符串） | 给已有 queued/running Run 的 Agent 发送 guidance；消息持久化为 `run.steered`，不创建新 Turn；目标 idle/closed 时分别返回 `agent_not_running` / `agent_closed`；同一工具调用重放幂等 |
-| `followup_task` | `target`、`message`（非空字符串）、可选 `provider_id` + `model_id`、可选 `reasoning_effort` | 为 idle Agent 创建新 Turn/Run，或先恢复 closed Agent Thread 再启动；默认沿用目标 Agent 最近 RunConfig，也可显式覆盖；目标 active 返回 `agent_busy`，无 scheduler 容量返回 `agent_capacity_limit`；同一工具调用重放幂等 |
-| `list_agents` | 可选 `pathPrefix` | 列出当前 root Agent tree 的 live Agent（未归档），返回 threadId / parentRunId / parentThreadId / taskName / nickname / latestRunId / status / latest provider/model/reasoning；pathPrefix 接受 canonical 或 caller-relative task path |
+| `send_message` | `target`、`message`（非空字符串） | active Run 立即持久化为 `run.steered`；idle/closed Agent 写入 durable mailbox 并返回 `delivery="queued"`，不创建 Turn；同一 request ID 全局重放幂等 |
+| `followup_task` | `target`、`message`（非空字符串）、可选 `provider_id` + `model_id`、可选 `reasoning_effort` | 先按 FIFO 消费全部 pending mailbox 消息，再为 idle Agent 创建新 Turn/Run或恢复 closed Agent；默认沿用目标 Agent 最近 RunConfig，也可显式覆盖；目标 active 返回 `agent_busy`，无 scheduler 容量返回 `agent_capacity_limit`；同一工具调用重放幂等 |
+| `list_agents` | 可选 `pathPrefix` | 列出当前 root Agent tree 的 live Agent（未归档），返回 threadId / parentRunId / parentThreadId / taskName / nickname / latestRunId / status / latest provider/model/reasoning / pendingMailboxCount；pathPrefix 接受 canonical 或 caller-relative task path |
 | `interrupt_agent` | `target` | 只取消目标 Agent 的当前 queued/running Run，Thread 与历史保留；终态 Run 返回 `interrupted: false`，closed Agent 显式报错 |
 | `close_agent` | `target` | 取消目标及后代的活动 Run，再归档整个子树，保留 Thread/Item/notice 历史；重复调用幂等，返回 `closedAgentIds` 与 `alreadyClosed` |
 
@@ -1501,7 +1506,7 @@ Process              running ──▶ exited / terminated
   （Provider 可能先完成）。
 - 历史 Tool 调用永不自动重放；`unknown` 进程必须在新 Turn 中重新检查。
 
-## 7. RPC 接口参考（协议 17，共 37 个方法）
+## 7. RPC 接口参考（协议 18，共 37 个方法）
 
 通用约定：
 
@@ -1525,7 +1530,7 @@ Process              running ──▶ exited / terminated
 | `thread.unarchive` | `threadId` | `{ thread, changed, event\|null }` |
 | `thread.get` | `threadId` | `{ thread, snapshotSeq }` |
 | `thread.list` | `cursor?`；`limit?`（1–100，默认 50）；`archived?`（默认 false） | `{ threads, nextCursor, hasMore, snapshotSeq }` |
-| `agent.tree` | `threadId`（根或任意子 Thread） | `{ rootThreadId, rootThread, agents }`；agents 按路径稳定排序，包含已关闭 Agent，并带父子关系、taskName、depth、role/nickname、latest Run 状态及冻结的 provider/model/reasoning 配置 |
+| `agent.tree` | `threadId`（根或任意子 Thread） | `{ rootThreadId, rootThread, agents }`；agents 按路径稳定排序，包含已关闭 Agent，并带父子关系、taskName、depth、role/nickname、latest Run 状态、冻结的 provider/model/reasoning 配置与 pendingMailboxCount |
 
 ### 7.2 回合、Run 与事件
 
@@ -1576,7 +1581,7 @@ Process              running ──▶ exited / terminated
 | `channel.test` | `channelId:"telegram"`；可选临时 `token` / `proxy` | `{ ok, reasonCode, bot\|null }`；不持久化临时凭据 |
 | `channel.resetBinding` | `channelId:"telegram"` | `{ channel }`（清除 owner、游标与待发送队列，保留 token） |
 | `runtime.shutdown` | 无 | `{ accepted: true }`（ACK 后干净关闭） |
-| `initialize`（连接首帧） | 无参数 | `{ protocolVersion: 17, server: {name:"ikaros-runtime", version:"0.1.0"} }` |
+| `initialize`（连接首帧） | 无参数 | `{ protocolVersion: 18, server: {name:"ikaros-runtime", version:"0.1.0"} }` |
 
 补充说明：
 
@@ -1589,7 +1594,7 @@ Process              running ──▶ exited / terminated
 
 ### 7.6 事件类型与载荷
 
-事件信封（所有事件）：`seq`（≥1，单调递增）、`schemaVersion`（=14）、`type`、
+事件信封（所有事件）：`seq`（≥1，单调递增）、`schemaVersion`（=15）、`type`、
 `threadId` / `branchId` / `turnId` / `runId` / `itemId`（按作用域可空）、
 `timestamp`、`payload`。非空的 `turnId` / `runId` / `itemId` 必须在 `payload`
 中以同值镜像出现；为空的键不得出现在 `payload` 中。
@@ -1601,6 +1606,8 @@ Process              running ──▶ exited / terminated
 | `thread.archived` | Thread | `thread`（archivedAt 等于事件时间） |
 | `thread.unarchived` | Thread | `thread`（archivedAt 为 null） |
 | `agent.notice` | Thread + Turn | `childThreadId`、`childRunId`、`childTitle`、`taskName`、`status`（completed / failed / cancelled）、`summary`、`content`；不创建新 Turn/Item |
+| `agent.message_queued` | Thread | `messageId`、`sourceThreadId`、`sourceTaskName`、`content`、`clientRequestId`；只写 mailbox，不创建 Turn/Run |
+| `agent.message_consumed` | Thread + Turn + Run | `messageIds`（FIFO）、`followupClientRequestId`；与新 Turn/Run 同事务提交 |
 | `run.state_changed` | Run | `status`：queued / running |
 | `item.started` | Run + Item | `item`（该 Item 快照） |
 | `item.delta` | Run + Item | `delta`（非空增量文本） |
@@ -1622,11 +1629,11 @@ Process              running ──▶ exited / terminated
 initialize（完整信封）：
 
 ```json
-{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":17}}
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":18}}
 ```
 
 ```json
-{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":17,"server":{"name":"ikaros-runtime","version":"0.1.0"}}}
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":18,"server":{"name":"ikaros-runtime","version":"0.1.0"}}}
 ```
 
 会话与目录：
@@ -1638,14 +1645,14 @@ initialize（完整信封）：
             "workspace":{"id":"workspace_0123…cdef","name":"2026-10-01 10:00","kind":"managed",
                          "rootUri":"/home/<user>/Documents/Ikaros/2026-10-01/100000-0123cdef"},
             "createdAt":"2026-10-01T10:00:00.000Z","updatedAt":"2026-10-01T10:00:00.000Z","archivedAt":null},
-   "event":{"seq":1,"schemaVersion":14,"type":"thread.created","threadId":"thread_0123…cdef","branchId":"branch_0123…cdef",
+   "event":{"seq":1,"schemaVersion":15,"type":"thread.created","threadId":"thread_0123…cdef","branchId":"branch_0123…cdef",
             "turnId":null,"runId":null,"itemId":null,"timestamp":"2026-10-01T10:00:00.000Z",
             "payload":{"thread":"(同上)","branch":{"id":"branch_0123…cdef","threadId":"thread_0123…cdef",
                       "createdAt":"2026-10-01T10:00:00.000Z","isDefault":true},"clientRequestId":"req-1"}}}
 
 // thread.rename（archive / unarchive 仅需 threadId）
 {"threadId":"thread_0123…cdef","title":"改个名字"}
-→ {"thread":{…},"changed":true,"event":{"seq":2,"schemaVersion":14,"type":"thread.renamed",…}}
+→ {"thread":{…},"changed":true,"event":{"seq":2,"schemaVersion":15,"type":"thread.renamed",…}}
 
 // thread.get
 {"threadId":"thread_0123…cdef"}
@@ -1685,7 +1692,7 @@ initialize（完整信封）：
 
 // event.replay
 {"afterSeq":100,"limit":500}
-→ {"events":[{"seq":101,"schemaVersion":14,"type":"item.delta","threadId":"…","branchId":"…",
+→ {"events":[{"seq":101,"schemaVersion":15,"type":"item.delta","threadId":"…","branchId":"…",
               "turnId":"…","runId":"…","itemId":"item_0123…cdef","timestamp":"…",
               "payload":{"delta":"你"}}],
    "latestSeq":101,"nextAfterSeq":101,"hasMore":false}
@@ -1825,7 +1832,7 @@ Memory、文件、进程与系统：
 
 ## 8. 数据库表结构（列级）
 
-### 8.1 state.db（schema 21）
+### 8.1 state.db（schema 22）
 
 `events` — 追加型事件 Journal（唯一事实来源）：
 
@@ -1884,6 +1891,15 @@ Memory、文件、进程与系统：
 （completed / failed / cancelled）；`summary`；`content`；`created_at`。
 索引：`agent_notices_turn_seq_idx(after_turn_id, seq)`、
 `agent_notices_thread_seq_idx(thread_id, seq)`。
+
+`agent_mailbox`：`message_id` PK；`seq` → events（唯一，CASCADE）；
+`target_thread_id` / `source_thread_id` → threads（CASCADE）；`source_task_name`；
+`content`；`client_request_id`（唯一）；`status`（pending / consumed）；`created_at`；
+消费时写入 `consumed_at`、`consumed_run_id` → runs（CASCADE）、`consumed_event_seq`
+→ events（CASCADE）与 `consumed_by_followup_request_id`。索引：
+`agent_mailbox_pending_idx(target_thread_id, seq) WHERE status='pending'`、
+`agent_mailbox_consumed_request_idx(consumed_by_followup_request_id)
+WHERE status='consumed'`。
 
 `run_configs`：`run_id` PK → runs（CASCADE）；`config_json`（冻结配置全文）。
 
@@ -1987,7 +2003,7 @@ auto_extracted）；
 
 ### 8.5 完整 DDL
 
-`state.db`（schema 21）的完整建表语句（含 `agent_notices` 与 `file_changes`）：
+`state.db`（schema 22）的完整建表语句（含 `agent_notices`、`agent_mailbox` 与 `file_changes`）：
 
 ```sql
 CREATE TABLE events (
@@ -2108,6 +2124,42 @@ CREATE INDEX agent_notices_turn_seq_idx
 ON agent_notices(after_turn_id, seq ASC);
 CREATE INDEX agent_notices_thread_seq_idx
 ON agent_notices(thread_id, seq ASC);
+
+CREATE TABLE agent_mailbox (
+    message_id TEXT PRIMARY KEY,
+    seq INTEGER NOT NULL UNIQUE REFERENCES events(seq) ON DELETE CASCADE,
+    target_thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+    source_thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+    source_task_name TEXT NOT NULL,
+    content TEXT NOT NULL,
+    client_request_id TEXT NOT NULL UNIQUE,
+    status TEXT NOT NULL CHECK (status IN ('pending', 'consumed')),
+    created_at TEXT NOT NULL,
+    consumed_at TEXT,
+    consumed_run_id TEXT REFERENCES runs(id) ON DELETE CASCADE,
+    consumed_event_seq INTEGER REFERENCES events(seq) ON DELETE CASCADE,
+    consumed_by_followup_request_id TEXT,
+    CHECK (
+        (status = 'pending'
+         AND consumed_at IS NULL
+         AND consumed_run_id IS NULL
+         AND consumed_event_seq IS NULL
+         AND consumed_by_followup_request_id IS NULL)
+        OR
+        (status = 'consumed'
+         AND consumed_at IS NOT NULL
+         AND consumed_run_id IS NOT NULL
+         AND consumed_event_seq IS NOT NULL
+         AND consumed_by_followup_request_id IS NOT NULL)
+    )
+);
+
+CREATE INDEX agent_mailbox_pending_idx
+ON agent_mailbox(target_thread_id, seq ASC) WHERE status = 'pending';
+
+CREATE INDEX agent_mailbox_consumed_request_idx
+ON agent_mailbox(consumed_by_followup_request_id)
+WHERE status = 'consumed';
 
 CREATE TABLE run_configs (
     run_id TEXT PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
@@ -2327,7 +2379,7 @@ CREATE VIRTUAL TABLE memory_fts USING fts5(
 ```text
 ~/.ikaros/
   config.yaml          provider/model 配置、Skill 禁用列表（version 2，≤256 KiB）
-  state.db             权威会话与执行记录（SQLite，schema 21）
+  state.db             权威会话与执行记录（SQLite，schema 22）
   memory.db            独立长期 Memory（schema 3，含 FTS5 召回索引）
   channels.yaml        Telegram 通道配置（version 1，≤64 KiB）
   channels.db          通道绑定与投递状态（SQLite，schema 1）
@@ -2353,13 +2405,13 @@ CREATE VIRTUAL TABLE memory_fts USING fts5(
 
 | 项目 | 状态 |
 | --- | --- |
-| Runtime 离线基线 | pytest 1023 passed / 2 skipped（WSL Linux）；Windows 定向 250 passed（server / Agent control / schema / protocol / history） |
+| Runtime 离线基线 | pytest 1029 passed / 2 skipped（WSL Linux）；Windows 定向 256 passed（server / Agent control / mailbox / schema / protocol / history） |
 | Desktop 离线基线 | Vitest 547 passed / 1 skipped（51 个测试文件） |
 | 静态检查 | Ruff、strict mypy（src+tests）、协议生成检查、Golden Trace 检查、Desktop typecheck 与生产构建全部通过 |
 | 真实 DeepSeek | 3 个简单 Run 跑通（含工具调用与状态落盘，0 次压缩） |
 | 长任务验收 | 30+ 步、2+ 次压缩、1 MiB 输出、64 并发、断线重连、Windows/Linux 实机：待完成 |
 
-离线基线对应 2026-11-30 当前工作树（Agent messaging / follow-up 批次）。Windows
+离线基线对应 2026-11-30 当前工作树（durable Agent mailbox 批次）。Windows
 全量仍受 `test_file_preview.py`、`test_file_changes.py` 的 CRLF / 路径分隔符 /
 环境上限等既有平台差异影响，因此跨平台基线以 WSL Linux 全量结果为准。
 
@@ -2511,12 +2563,12 @@ uv run --project runtime python -m ikaros_runtime storage repair-projections
 | Provider | 解析上限 | SSE 事件/工具参数/reasoning 各 ≤1,000,000 字符 |
 | Provider | Run 快照 | provider/model/contextWindow/effective reasoning 进入 public fingerprint；运行中配置变化触发 drift |
 | Provider | 模型发现 | 响应 ≤1 MB、≤1,000 个 model |
-| 协议 | 版本/规模 | protocol 17；37 方法；16 事件；27 工具 |
+| 协议 | 版本/规模 | protocol 18；37 方法；18 事件；27 工具 |
 | 工具 | spawn_agent | 先预留 scheduler 槽位；可覆盖 provider/model/reasoning；缺省继承父 Run；受理即返回；父 Run 完成或取消不撤回；每父 Run 最多 4 个存活子 Run；无容量 `agent_capacity_limit`；深度上限 `IKAROS_SUBAGENT_MAX_DEPTH` 默认 2、范围 1–8；`task_name` ≤200 字符 |
-| 工具 | Agent messaging / lifecycle | `send_message` 只投递给 queued/running Run；`followup_task` 启动 idle 或恢复 closed Agent；`wait_agent` 默认 30,000、范围 1–300,000；`list_agents` 支持 pathPrefix；`interrupt_agent` 只取消当前 Run；`close_agent` 关闭子树且幂等 |
+| 工具 | Agent messaging / lifecycle | `send_message` 对 active Run 立即 steer，对 idle/closed Agent 写入 durable mailbox；`followup_task` 先消费 pending mailbox 再启动/恢复 Agent；`wait_agent` 默认 30,000、范围 1–300,000；`list_agents` 支持 pathPrefix 并返回 pendingMailboxCount；`interrupt_agent` 只取消当前 Run；`close_agent` 关闭子树且幂等 |
 | 工具 | thread_create / thread_rename / thread_archive | 与 RPC 共用 `ThreadService` 校验；`title` ≤200 字符；`workspace` 为已存在绝对目录，缺省继承调用方 project；重放幂等，重复状态 `changed=false` |
 | 工具 | thread_send | 默认非阻塞；`wait=true` 内联等待并返回最终回答；hop 上限 3；正文 ≤32,768 字符；目标忙 `thread_busy`、归档 `thread_archived` |
-| 存储 | 版本 | state schema 21；Journal 14；memory 3；config 2；channel 1 |
+| 存储 | 版本 | state schema 22；Journal 15；memory 3；config 2；channel 1 |
 | Thread | 标题生成 | 首个 Run 终态后后台一次；≤24 tokens、超时 30 秒、标题 ≤60 字符；`IKAROS_THREAD_TITLES=0` 关闭 |
 | 工作区 | 自动工作区根 | `~/Documents/Ikaros/<YYYY-MM-DD>/<HHMMSS>-<thread 后缀>`；`IKAROS_WORKSPACES_ROOT` 覆盖 |
 | 模型 | 思考等级 | `reasoning_efforts` 多选：none / minimal / low / medium / high / xhigh / max / ultra；`reasoning_effort` 默认等级，未设置=自动不下发 |

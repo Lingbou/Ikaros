@@ -216,6 +216,10 @@ def _notification_name(event: JournalEvent, occurrence: int) -> str:
         )
     if event.type == "process.recorded":
         return f"process-recorded-{occurrence}"
+    if event.type == "agent.message_queued":
+        return "agent-message-queued"
+    if event.type == "agent.message_consumed":
+        return "agent-message-consumed"
     if event.type == "run.settled":
         return "run-settled"
     if event.type == "run.steered":
@@ -340,11 +344,20 @@ async def build_production_messages(database_path: Path) -> list[GoldenMessage]:
                 tools=executor.definitions,
                 identity_core=identity_core,
             )
+            mailbox_message, _mailbox_event, _mailbox_count = store.queue_agent_message(
+                target_thread_id=thread.id,
+                source_thread_id=thread.id,
+                source_task_name="root",
+                content="Golden mailbox guidance",
+                client_request_id="golden-mailbox-message",
+            )
             prepared = store.prepare_turn(
                 thread_id=thread.id,
                 branch_id=thread.default_branch_id,
                 content="/process.run golden",
                 run_config_template=frame,
+                client_request_id="golden-mailbox-followup",
+                agent_mailbox_message_ids=(mailbox_message.message_id,),
             )
             memory_service = MemoryService(memory_store, lambda _value: None, store)
             memory_create_params = {

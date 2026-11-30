@@ -36,6 +36,7 @@ def _projection_snapshot(
         ("turns", "id"),
         ("runs", "id"),
         ("agent_notices", "notice_id"),
+        ("agent_mailbox", "message_id"),
         ("run_configs", "run_id"),
         ("items", "id"),
         ("model_calls", "run_id, step_ordinal"),

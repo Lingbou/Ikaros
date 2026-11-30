@@ -45,6 +45,7 @@ function agent(
     reasoningEffort: null,
     createdAt: "2026-11-30T00:00:00.000Z",
     updatedAt: "2026-11-30T00:00:01.000Z",
+    pendingMailboxCount: 0,
     ...overrides,
   };
 }
@@ -86,6 +87,7 @@ describe("AgentTree", () => {
             title: "Research",
             nickname: "Research",
             modelId: "scripted-v2",
+            pendingMailboxCount: 2,
           }),
         ],
         error: null,
@@ -110,6 +112,7 @@ describe("AgentTree", () => {
     ]);
     expect(screen.getByText("scripted-v2")).toBeInTheDocument();
     expect(screen.getByText("high")).toBeInTheDocument();
+    expect(screen.getByText("2 queued")).toBeInTheDocument();
     expect(screen.getAllByLabelText("Running")).toHaveLength(2);
     expect(screen.getByLabelText("Closed")).toBeInTheDocument();
 

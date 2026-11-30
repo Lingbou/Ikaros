@@ -430,6 +430,7 @@ describe("Runtime-backed renderer store", () => {
           reasoningEffort: "high",
           createdAt,
           updatedAt: createdAt,
+          pendingMailboxCount: 0,
         },
       ],
     };

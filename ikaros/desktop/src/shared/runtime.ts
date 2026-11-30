@@ -248,6 +248,7 @@ export interface RuntimeAgentTreeEntry {
   reasoningEffort: string | null;
   createdAt: string;
   updatedAt: string;
+  pendingMailboxCount: number;
 }
 
 export interface RuntimeAgentTreeResult {
