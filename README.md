@@ -212,7 +212,7 @@ uv run --project runtime python -m ikaros_runtime.protocol.generate --check
 - `pyproject.toml` — 包元数据（`ikaros-runtime` 0.1.0）、依赖（httpx / websockets /
   PyYAML）、Python 版本约束（>=3.12,<3.14）、脚本入口 `ikaros-runtime`。
 - `uv.lock` — uv 锁定依赖。
-- `protocol/runtime-protocol.json` — 生成的机器可读协议清单：协议版本、RPC 方法、
+- `protocol/runtime-protocol.json` — 生成的机器可读协议清单：协议版本、RPC 方法、wire DTO schema、
   事件类型、provider 工具 ID、错误定义。
 - `protocol/golden-trace.json` — 跨语言协议回放用例（Python 与 Desktop 测试共用）。
 
@@ -305,7 +305,8 @@ uv run --project runtime python -m ikaros_runtime.protocol.generate --check
 `protocol/`：
 
 - `__init__.py` — 包标记。
-- `generate.py` — 生成 `runtime-protocol.json` 与 Desktop 侧 TS 常量；支持 `--check`。
+- `wire_schema.py` — thread / turn / agent tree 等高频 harness DTO 的单一 schema 来源。
+- `generate.py` — 生成 `runtime-protocol.json`、Desktop TS 常量与 wire DTO；支持 `--check`。
 - `jsonrpc.py` — JSON-RPC 信封与错误对象构造。
 - `router.py` — 方法派发：37 个 RPC → 各服务；错误码映射（-32602 / -32010 / -32020）。
 - `spec.py` — 协议注册表：版本 19、37 方法、18 事件、27 工具 ID（手工维护唯一来源）。
@@ -529,7 +530,7 @@ uv run --project runtime python -m ikaros_runtime.protocol.generate --check
 
 `src/shared/`（主/渲染共用）：
 
-- `generated/runtimeProtocol.ts` — 由 Runtime 生成的协议常量与类型（版本、方法、
+- `generated/runtimeProtocol.ts` — 由 Runtime 生成的协议常量与 harness wire DTO 类型（版本、方法、
   事件、工具 ID、错误定义）。
 - `platform-global.d.ts` — `window.ikaros` 全局类型声明。
 - `platform.ts` — 偏好类型与默认值：语言、字体、侧边栏 220–520、用户名 ≤32、主题
@@ -902,11 +903,13 @@ Electron main 在 `ipc.ts` 中注册全部通道：
 
 ### 6.2 协议与 RPC
 
-- 协议版本 19，JSON-RPC 2.0，服务名 `ikaros-runtime`；初始化方法 `initialize`，
+- 协议版本 20，JSON-RPC 2.0，服务名 `ikaros-runtime`；初始化方法 `initialize`，
   事件通知方法 `event`。
 - 规模：37 个 post-initialize RPC 方法、18 种持久化事件类型、27 个 provider
   工具 ID；由 `protocol/spec.py` 生成 `runtime-protocol.json` 与 Desktop 字面量
-  联合类型；两端共用 `golden-trace.json`（约 165 KB）做协议回归。
+  联合类型。高频 thread / turn / agent tree harness DTO 由 `protocol/wire_schema.py`
+  作为单一 schema 来源生成 Desktop TypeScript interface/type；两端共用
+  `golden-trace.json` 做协议回归。
 - RPC 方法清单：
   `thread.create` / `thread.rename` / `thread.archive` / `thread.unarchive` /
   `thread.get` / `thread.list` / `agent.tree` / `turn.start` / `turn.list` / `run.cancel` /

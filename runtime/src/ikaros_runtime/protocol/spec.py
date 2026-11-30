@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Final
 
 from ..errors import MEMORY_OPERATION_REASON_CODES
+from .wire_schema import wire_types
 
 PROTOCOL_VERSION: Final = 20
 JSONRPC_VERSION: Final = "2.0"
@@ -155,6 +156,7 @@ def protocol_manifest() -> dict[str, object]:
         "inputBudgetMeasurementVersion": INPUT_BUDGET_MEASUREMENT_VERSION,
         "outputStyleContent": OUTPUT_STYLE_CONTENT,
         "historyStatusPreamble": HISTORY_STATUS_PREAMBLE,
+        "wireTypes": wire_types(),
         "memoryLimits": {
             "contentMaxChars": MEMORY_CONTENT_MAX_CHARACTERS,
             "contextMaxChars": MEMORY_SELECTION_MAX_CHARACTERS,
