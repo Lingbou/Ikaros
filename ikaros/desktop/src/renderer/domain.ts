@@ -34,7 +34,8 @@ export type AppEventTextKind =
   | "tool.listThreads"
   | "tool.readThread"
   | "tool.memory"
-  | "tool.subagent"
+  | "tool.spawnAgent"
+  | "tool.waitAgent"
   | "result.processCompleted"
   | "result.processRunning"
   | "result.processStopped"
@@ -72,7 +73,11 @@ export type AppEventTextKind =
   | "result.memorySaveInterrupted"
   | "result.memoryFound"
   | "result.memorySearchFailed"
-  | "result.subagentCompleted"
+  | "result.agentStarted"
+  | "result.agentSpawnFailed"
+  | "result.agentWaitCompleted"
+  | "result.agentWaitFailed"
+  | "result.agentWaitInterrupted"
   | "result.memorySearchInterrupted"
   | "result.memoryCount";
 
@@ -169,12 +174,22 @@ export interface StatusEvent extends EventBase {
   detail?: EventText;
 }
 
+export interface AgentNoticeEvent extends EventBase {
+  type: "agent_notice";
+  childThreadId: string;
+  childTitle: string;
+  taskName: string;
+  status: "completed" | "failed" | "cancelled";
+  summary: string;
+}
+
 export type AgentEvent =
   | MessageEvent
   | ToolCallEvent
   | ToolResultEvent
   | FileChangeEvent
-  | StatusEvent;
+  | StatusEvent
+  | AgentNoticeEvent;
 
 export type RuntimeModelSelection = { providerId: string; modelId: string };
 

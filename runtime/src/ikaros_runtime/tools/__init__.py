@@ -1,5 +1,13 @@
 """Built-in Tool contracts, execution, and policies."""
 
+from .agents import (
+    AGENT_TASK_NAME_MAX_CHARS,
+    SPAWN_AGENT_TOOL_NAME,
+    WAIT_AGENT_TOOL_NAME,
+    AgentBackend,
+    SpawnAgentTool,
+    WaitAgentTool,
+)
 from .artifacts import MAX_INLINE_RESULT_BYTES, ToolArtifactStore
 from .core import (
     Tool,
@@ -30,7 +38,6 @@ from .process import (
 )
 from .process_manager import ProcessManager
 from .read import ReadTool
-from .subagent import SubagentTool
 from .thread_manage import (
     ThreadArchiveTool,
     ThreadCreateTool,
@@ -42,6 +49,8 @@ from .thread_read import ThreadListTool, ThreadReadTool
 from .write import WriteTool
 
 __all__ = [
+    "AGENT_TASK_NAME_MAX_CHARS",
+    "AgentBackend",
     "EditTool",
     "FullAccessPolicy",
     "GlobTool",
@@ -59,7 +68,8 @@ __all__ = [
     "ProcessWaitTool",
     "ProcessWriteTool",
     "ReadTool",
-    "SubagentTool",
+    "SPAWN_AGENT_TOOL_NAME",
+    "SpawnAgentTool",
     "ThreadArchiveTool",
     "ThreadCreateTool",
     "ThreadListTool",
@@ -77,6 +87,8 @@ __all__ = [
     "ToolRegistry",
     "ToolResult",
     "WriteTool",
+    "WAIT_AGENT_TOOL_NAME",
+    "WaitAgentTool",
     "is_json_integer",
     "require_exact_arguments",
 ]

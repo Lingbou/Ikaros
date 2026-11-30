@@ -65,13 +65,14 @@ from .tools import (
     ProcessWaitTool,
     ProcessWriteTool,
     ReadTool,
-    SubagentTool,
+    SpawnAgentTool,
     ThreadArchiveTool,
     ThreadCreateTool,
     ThreadListTool,
     ThreadReadTool,
     ThreadRenameTool,
     ThreadSendTool,
+    WaitAgentTool,
     WriteTool,
 )
 from .tools.artifacts import ToolArtifactStore
@@ -176,10 +177,8 @@ class RuntimeApplication:
         )
         self._subagents = SubagentService(
             store=store,
-            run_child=self._run_subagent,
             publish=publish,
             enqueue=self._enqueue_subagent_run,
-            cancel=self._cancel_subagent_run,
         )
         tool_executor = ToolExecutor(
             ToolRegistry(
@@ -210,7 +209,8 @@ class RuntimeApplication:
                             store.memory_tool_run_scope,
                         )
                     ),
-                    SubagentTool(self._subagents),
+                    SpawnAgentTool(self._subagents),
+                    WaitAgentTool(self._subagents),
                 ]
             ),
             FullAccessPolicy(),
@@ -335,25 +335,15 @@ class RuntimeApplication:
         if outcome.cancel_after_ack is not None:
             await self._scheduler.cancel(outcome.cancel_after_ack)
 
-    def _notify_run_terminal(self, config: RunConfig, status: str) -> None:
+    async def _notify_run_terminal(self, config: RunConfig, status: str) -> None:
         """Fan a settled Run out to observers that must never block it."""
 
-        self._subagents.notify_run_terminal(config.run_id)
+        await self._subagents.notify_run_terminal(config.run_id, status)
         self._refinement.notify_run_terminal(config, status)
         self._titles.notify_run_terminal(config, status)
 
     async def _enqueue_subagent_run(self, run_id: str) -> None:
         await self._scheduler.enqueue(run_id)
-
-    async def _cancel_subagent_run(self, run_id: str) -> None:
-        await self._scheduler.cancel(run_id)
-
-    async def _run_subagent(
-        self,
-        run_id: str,
-        cancellation: CancellationToken,
-    ) -> None:
-        await self._agent_loop.run(run_id, cancellation)
 
     async def _enqueue_thread_run(self, run_id: str) -> None:
         """Hand a delivered Turn to the scheduler for independent execution."""

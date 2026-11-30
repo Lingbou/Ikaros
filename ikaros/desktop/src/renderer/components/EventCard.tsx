@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { memo } from "react";
 import type {
+  AgentNoticeEvent,
   AgentEvent,
   FileChangeEvent,
   StatusEvent,
@@ -213,8 +214,10 @@ function oneLine(value: unknown, max = 96): string {
 function toolCallSummary(event: ToolCallEvent): string {
   const args = event.arguments;
   switch (event.toolName) {
-    case "subagent":
-      return oneLine(args.title ?? args.prompt, 110);
+    case "spawn_agent":
+      return oneLine(args.task_name ?? args.message, 110);
+    case "wait_agent":
+      return oneLine(args.threadId, 90);
     case "thread_create":
       return oneLine(args.title ?? args.workspace, 90);
     case "thread_send": {
@@ -537,6 +540,62 @@ function StatusRow({ event }: { event: StatusEvent }) {
   );
 }
 
+function AgentNoticeRow({ event }: { event: AgentNoticeEvent }) {
+  const { t } = useTranslation();
+  const openThreadPanel = useAppStore((state) => state.openThreadPanel);
+  const completed = event.status === "completed";
+  const cancelled = event.status === "cancelled";
+  const label = t(
+    completed
+      ? "events.agentNotice.completed"
+      : cancelled
+        ? "events.agentNotice.cancelled"
+        : "events.agentNotice.failed",
+    { title: event.childTitle },
+  );
+  const color = completed
+    ? "text-[#72d3a7]"
+    : cancelled
+      ? "text-[#d8a36f]"
+      : "text-[#ff7f7f]";
+  return (
+    <div className="group flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-[var(--panel-hover)]">
+      <span className={cx("flex size-5 shrink-0 items-center justify-center", color)}>
+        {completed ? (
+          <CheckCircle2 size={13} aria-hidden="true" />
+        ) : cancelled ? (
+          <AlertTriangle size={13} aria-hidden="true" />
+        ) : (
+          <CircleX size={13} aria-hidden="true" />
+        )}
+      </span>
+      <button
+        type="button"
+        onClick={() => openThreadPanel(event.childThreadId)}
+        className="flex min-w-0 flex-1 items-center gap-2 text-left"
+      >
+        <span className="shrink-0 text-[11px] font-medium leading-4 text-[var(--muted-strong)]">
+          {label}
+        </span>
+        {event.summary ? (
+          <span className="truncate text-[11px] leading-4 text-[var(--muted)]" title={event.summary}>
+            · {event.summary}
+          </span>
+        ) : null}
+      </button>
+      <button
+        type="button"
+        aria-label={t("events.openSession")}
+        title={t("events.openSession")}
+        onClick={() => openThreadPanel(event.childThreadId)}
+        className="flex size-6 shrink-0 items-center justify-center rounded-md text-[var(--muted)] opacity-0 transition-opacity hover:bg-[var(--surface-hover)] hover:text-[var(--text)] focus-visible:opacity-100 group-hover:opacity-100"
+      >
+        <ArrowUpRight size={13} aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
 function UserMessageCard({ event }: { event: Extract<AgentEvent, { type: "message" }> }) {
   const { t } = useTranslation();
 
@@ -606,6 +665,7 @@ function EventCardView({ event, toolDisclosure, sessionThreadId }: EventCardProp
   }
   if (event.type === "file_change") return <FileChangeCard event={event} />;
   if (event.type === "status") return <StatusRow event={event} />;
+  if (event.type === "agent_notice") return <AgentNoticeRow event={event} />;
 
   if (event.role === "user") {
     return <UserMessageCard event={event} />;

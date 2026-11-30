@@ -260,6 +260,20 @@ export interface RuntimeRunHistory {
   items: RuntimeItemHistory[];
 }
 
+export interface RuntimeAgentNotice {
+  id: string;
+  seq: number;
+  threadId: string;
+  turnId: string;
+  childThreadId: string;
+  childRunId: string;
+  childTitle: string;
+  taskName: string;
+  status: "completed" | "failed" | "cancelled";
+  summary: string;
+  createdAt: string;
+}
+
 export interface RuntimeTurnHistory {
   id: string;
   threadId: string;
@@ -269,6 +283,7 @@ export interface RuntimeTurnHistory {
   createdAt: string;
   updatedAt: string;
   runs: RuntimeRunHistory[];
+  notices?: RuntimeAgentNotice[];
 }
 
 export interface RuntimeTurnListPage {

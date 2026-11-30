@@ -66,6 +66,8 @@ git checkout main
 git pull --ff-only origin main
 ```
 
+PR 由执行该任务的 Agent 自行合并；合并前至少完成本次改动对应的定向验证。
+
 ### 步骤 6：清理 Worktree 与本地临时分支（强制）
 ```powershell
 git worktree remove --force ".temp/worktrees/$BRANCH"
@@ -109,6 +111,7 @@ git worktree list   # 确认列表干净
 ### 2. 运行数据与密钥
 - 运行数据默认 `~/.ikaros`（Windows：`%USERPROFILE%\.ikaros`），由 Runtime 独占管理；
 - 开发阶段 `~/.ikaros` 数据视为可随时重建：schema / 协议不兼容时直接删除重建，**不创建备份**；
+- Agent 启动应用做端到端自测前，必须清理 `state.db*` 等运行数据，避免旧 schema / mock 数据影响结果；
 - 做实验用 `IKAROS_HOME` 指向临时目录，避免污染日常数据；
 - 密钥只放本地 key 文件或 `/secrets/`（已忽略），不得进入命令行、Issue、PR、日志或提交。
 
@@ -120,6 +123,7 @@ git worktree list   # 确认列表干净
    - Desktop：Electron + TypeScript（strict）+ React 19 + Tailwind CSS v4 + Zustand + Radix UI，构建链 electron-vite / Vite / Vitest；
    - Runtime：Python 3.12–3.13，依赖保持最小面（当前仅 httpx / websockets / PyYAML + 标准库），存储 SQLite；
    - 新增依赖必须有明确理由，并保证 Windows + Linux 双平台可用。
+   - 平台矩阵：Windows（含 WSL）+ Linux；macOS 暂不支持。
 2. **进程边界不可穿透**
    渲染进程是纯呈现层：只能通过 preload 暴露的 `window.ikaros` API 使用能力，不直接触碰 WebSocket、Electron IPC 原生对象或文件系统。新增 IPC 通道必须在 main 侧校验参数，安全策略集中在 `src/main/security.ts`。
 3. **协议唯一事实源**

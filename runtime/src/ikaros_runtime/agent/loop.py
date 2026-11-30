@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import logging
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import suppress
@@ -82,7 +83,7 @@ from .tool_gate import ToolExecutionGate
 EventPublisher = Callable[[JournalEvent], Awaitable[None]]
 ProtectedValues = Callable[[], Sequence[str]]
 ProviderSnapshotResolver = Callable[[str, str], ProviderExecutionSnapshot]
-RunTerminalObserver = Callable[[RunConfig, str], None]
+RunTerminalObserver = Callable[[RunConfig, str], None | Awaitable[None]]
 _LOGGER = logging.getLogger("ikaros_runtime.agent")
 _MAX_REASONING_CHARACTERS = 1_000_000
 _COMPACTION_SUMMARY_OUTPUT_TOKENS = 4_096
@@ -228,16 +229,18 @@ class AgentLoop:
                     _finish_open_model_step=status != "completed",
                 )
             )
-            self._notify_run_terminal(config, status)
+            await self._notify_run_terminal(config, status)
 
-    def _notify_run_terminal(self, config: RunConfig | None, status: str) -> None:
+    async def _notify_run_terminal(self, config: RunConfig | None, status: str) -> None:
         """Hand a settled Run to observers without affecting settlement."""
 
         observer = self._on_run_terminal
         if observer is None or config is None:
             return
         try:
-            observer(config, status)
+            result = observer(config, status)
+            if inspect.isawaitable(result):
+                await result
         except Exception:
             _LOGGER.exception("Run %s terminal observer failed", config.run_id)
 

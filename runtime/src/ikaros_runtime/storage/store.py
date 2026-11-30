@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Self
 
 from ..agent_identity import AgentIdentity
+from ..agent_notice import AGENT_NOTICE_STATUSES, render_agent_notice_content
 from ..attachments import (
     AttachmentRef,
     attachment_refs_to_wire,
@@ -75,6 +76,7 @@ from .maintenance import (
 )
 from .processes import project_process
 from .projections import (
+    apply_event,
     contains_protected_projection_values,
     context_items,
     context_messages,
@@ -930,6 +932,123 @@ class SqliteRuntimeStore:
 
     def run_status(self, run_id: str) -> str:
         return run_status(self._connection, run_id)
+
+    def latest_run_id_for_thread(self, thread_id: str) -> str:
+        row = self._connection.execute(
+            """
+            SELECT r.id
+            FROM runs r JOIN turns t ON t.id = r.turn_id
+            WHERE t.thread_id = ?
+            ORDER BY t.ordinal DESC, r.created_at DESC, r.id DESC
+            LIMIT 1
+            """,
+            (thread_id,),
+        ).fetchone()
+        if row is None:
+            raise LookupError("thread has no Run")
+        return str(row["id"])
+
+    def record_agent_notice(
+        self,
+        child_run_id: str,
+        status: str,
+        *,
+        parent_run_id: str | None = None,
+    ) -> JournalEvent | None:
+        """Project one terminal child Run into a model-visible parent notice."""
+
+        if status not in AGENT_NOTICE_STATUSES:
+            raise ValueError("Agent notice status is invalid")
+        child_run = self.get_run(child_run_id)
+        child_identity = self.agent_identity(child_run.thread_id)
+        if child_identity is None:
+            return None
+        existing = self._connection.execute(
+            "SELECT 1 FROM agent_notices WHERE child_run_id = ?",
+            (child_run_id,),
+        ).fetchone()
+        if existing is not None:
+            return None
+        child_thread = self._connection.execute(
+            "SELECT title FROM threads WHERE id = ?",
+            (child_run.thread_id,),
+        ).fetchone()
+        parent_turn: dict[str, str] | None = None
+        if parent_run_id is not None:
+            try:
+                parent_run = self.get_run(parent_run_id)
+            except LookupError:
+                parent_run = None
+            if (
+                parent_run is not None
+                and parent_run.thread_id == child_identity.parent_thread_id
+            ):
+                parent_turn = {
+                    "id": parent_run.turn_id,
+                    "branch_id": parent_run.branch_id,
+                }
+        if parent_turn is None:
+            row = self._connection.execute(
+                """
+                SELECT id, branch_id
+                FROM turns
+                WHERE thread_id = ?
+                ORDER BY ordinal DESC
+                LIMIT 1
+                """,
+                (child_identity.parent_thread_id,),
+            ).fetchone()
+            if row is not None:
+                parent_turn = {"id": str(row["id"]), "branch_id": str(row["branch_id"])}
+        run_row = self._connection.execute(
+            "SELECT status, reason_code FROM runs WHERE id = ?",
+            (child_run_id,),
+        ).fetchone()
+        if child_thread is None or parent_turn is None or run_row is None:
+            return None
+        actual_status = str(run_row["status"])
+        if actual_status != status:
+            raise RuntimeError("Agent notice status does not match the settled Run")
+        if status == "completed":
+            summary = (
+                self.final_assistant_message_for_run(child_run_id)
+                or "Agent completed without a final message."
+            )
+        elif status == "failed":
+            reason = run_row["reason_code"]
+            summary = (
+                f"Agent failed ({reason})." if reason else "Agent failed."
+            )
+        else:
+            summary = "Agent was cancelled."
+        child_title = str(child_thread["title"] or child_identity.nickname or child_identity.path)
+        content = render_agent_notice_content(
+            task_name=child_identity.path,
+            child_thread_id=child_run.thread_id,
+            child_title=child_title,
+            status=status,
+            summary=summary,
+        )
+        timestamp = utc_now()
+        with self._connection:
+            event = self._append_event(
+                event_type="agent.notice",
+                thread_id=child_identity.parent_thread_id,
+                branch_id=parent_turn["branch_id"],
+                turn_id=parent_turn["id"],
+                timestamp=timestamp,
+                payload={
+                    "childThreadId": child_run.thread_id,
+                    "childRunId": child_run_id,
+                    "childTitle": child_title,
+                    "taskName": child_identity.path,
+                    "status": status,
+                    "summary": summary,
+                    "content": content,
+                },
+            )
+            apply_event(self._connection, event)
+        return event
 
     def thread_has_active_run(self, thread_id: str) -> bool:
         """Whether the Thread still owns a queued or running Run."""

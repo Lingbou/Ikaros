@@ -600,6 +600,10 @@ class ContextItemRecord:
 
     @property
     def estimated_tokens(self) -> int:
+        if self.kind == "agent_notice":
+            if self.role != "user":
+                raise ValueError("Agent notice context Item has an invalid role")
+            return estimate_tokens(self.content) + 64
         if self.kind == "message":
             if self.role not in {"user", "assistant"}:
                 raise ValueError("message context Item has an invalid role")
@@ -652,6 +656,7 @@ class HistoryItemReference:
         ):
             _nonempty(label, value)
         expected_roles = {
+            "agent_notice": frozenset({"user"}),
             "message": frozenset({"user", "assistant"}),
             "tool_call": frozenset({"assistant"}),
             "tool_result": frozenset({"tool"}),

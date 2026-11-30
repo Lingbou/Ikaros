@@ -2942,7 +2942,8 @@ async def test_openai_fake_endpoint_runs_the_production_file_tool_chain(
             "grep": {"pattern"},
             "list": set(),
             "memory": {"action"},
-            "subagent": {"prompt"},
+                "spawn_agent": {"message", "task_name"},
+                "wait_agent": {"threadId"},
         }
         for request in endpoint.requests:
             definitions = {

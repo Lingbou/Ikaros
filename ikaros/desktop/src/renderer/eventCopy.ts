@@ -21,7 +21,8 @@ const APP_EVENT_TEXT_KEYS: Record<AppEventTextKind, TranslationKey> = {
   "tool.listThreads": "events.tool.listThreads",
   "tool.readThread": "events.tool.readThread",
   "tool.memory": "events.tool.memory",
-  "tool.subagent": "events.tool.subagent",
+  "tool.spawnAgent": "events.tool.spawnAgent",
+  "tool.waitAgent": "events.tool.waitAgent",
   "result.processRunning": "events.result.processRunning",
   "result.processStopped": "events.result.processStopped",
   "result.processUnknown": "events.result.processUnknown",
@@ -59,7 +60,11 @@ const APP_EVENT_TEXT_KEYS: Record<AppEventTextKind, TranslationKey> = {
   "result.memorySaveInterrupted": "events.result.memorySaveInterrupted",
   "result.memoryFound": "events.result.memoryFound",
   "result.memorySearchFailed": "events.result.memorySearchFailed",
-  "result.subagentCompleted": "events.result.subagentCompleted",
+  "result.agentStarted": "events.result.agentStarted",
+  "result.agentSpawnFailed": "events.result.agentSpawnFailed",
+  "result.agentWaitCompleted": "events.result.agentWaitCompleted",
+  "result.agentWaitFailed": "events.result.agentWaitFailed",
+  "result.agentWaitInterrupted": "events.result.agentWaitInterrupted",
   "result.memorySearchInterrupted": "events.result.memorySearchInterrupted",
   "result.memoryCount": "events.result.memoryCount"
 };

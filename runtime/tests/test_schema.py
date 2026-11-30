@@ -38,6 +38,10 @@ def test_fresh_database_creates_one_canonical_schema(tmp_path: Path) -> None:
         item_columns = {
             row["name"] for row in store._connection.execute("PRAGMA table_info(items)")
         }
+        notice_columns = {
+            row["name"]
+            for row in store._connection.execute("PRAGMA table_info(agent_notices)")
+        }
         indexes = {
             row["name"]
             for row in store._connection.execute(
@@ -59,8 +63,19 @@ def test_fresh_database_creates_one_canonical_schema(tmp_path: Path) -> None:
             "items",
             "model_usages",
             "file_changes",
+            "agent_notices",
         } <= tables
         assert {"turn_id", "run_id", "item_id", "schema_version"} <= event_columns
+        assert {
+            "notice_id",
+            "seq",
+            "thread_id",
+            "after_turn_id",
+            "child_thread_id",
+            "child_run_id",
+            "status",
+            "content",
+        } <= notice_columns
         assert {
             "client_request_id",
             "workspace_json",

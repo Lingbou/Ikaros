@@ -24,6 +24,10 @@ from ..run_input import (
     canonical_json,
     history_status_tokens,
 )
+from .agent_notices import (
+    agent_notice_context_records_by_id,
+    agent_notice_context_records_for_turns,
+)
 
 _FROZEN_ITEM_QUERY_CHUNK = 256
 
@@ -83,12 +87,16 @@ def list_context_turn_page(
 
     turn_ids = tuple(str(row["id"]) for row in selected_rows)
     records_by_turn = _records_for_turn_ids(connection, turn_ids)
+    notices_by_turn = agent_notice_context_records_for_turns(connection, turn_ids)
     statuses_by_turn = _statuses_for_turn_ids(connection, turn_ids)
     turns = tuple(
         ContextTurnRecord(
             turn_id=str(row["id"]),
             ordinal=int(row["ordinal"]),
-            records=tuple(records_by_turn.get(str(row["id"]), ())),
+            records=(
+                *records_by_turn.get(str(row["id"]), ()),
+                *notices_by_turn.get(str(row["id"]), ()),
+            ),
             run_statuses=statuses_by_turn.get(str(row["id"]), ()),
         )
         for row in selected_rows
@@ -125,9 +133,19 @@ def load_context_for_revision(
     snapshot: ContextRevision,
 ) -> tuple[ContextItemRecord, ...]:
     frozen_ids = tuple(reference.item_id for reference in snapshot.history_items)
-    frozen_by_id: dict[str, ContextItemRecord] = {}
-    for offset in range(0, len(frozen_ids), _FROZEN_ITEM_QUERY_CHUNK):
-        chunk = frozen_ids[offset : offset + _FROZEN_ITEM_QUERY_CHUNK]
+    notice_ids = tuple(
+        reference.item_id
+        for reference in snapshot.history_items
+        if reference.kind == "agent_notice"
+    )
+    item_ids = tuple(
+        reference.item_id
+        for reference in snapshot.history_items
+        if reference.kind != "agent_notice"
+    )
+    frozen_by_id = agent_notice_context_records_by_id(connection, notice_ids)
+    for offset in range(0, len(item_ids), _FROZEN_ITEM_QUERY_CHUNK):
+        chunk = item_ids[offset : offset + _FROZEN_ITEM_QUERY_CHUNK]
         placeholders = ",".join("?" for _ in chunk)
         rows = connection.execute(
             f"""

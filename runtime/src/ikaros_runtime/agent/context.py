@@ -270,6 +270,12 @@ def _provider_messages(
     index = 0
     while index < len(items):
         item = items[index]
+        if item.kind == "agent_notice":
+            if item.role != "user":
+                raise RuntimeError("Agent notice context item has an invalid role")
+            messages.append(ProviderMessage(role="user", content=item.content))
+            index += 1
+            continue
         if item.kind == "message":
             if item.role not in {"user", "assistant"}:
                 raise RuntimeError("message context item has an invalid role")

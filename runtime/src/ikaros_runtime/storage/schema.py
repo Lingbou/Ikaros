@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-SCHEMA_VERSION = 18
+SCHEMA_VERSION = 19
 _FILE_CHANGES_SCHEMA = """
 CREATE TABLE file_changes (
     tool_call_item_id TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
@@ -96,6 +96,27 @@ CREATE UNIQUE INDEX runs_client_request_id_idx
 ON runs(client_request_id) WHERE client_request_id IS NOT NULL;
 CREATE INDEX runs_turn_history_idx
 ON runs(turn_id, created_at ASC, id ASC);
+
+CREATE TABLE agent_notices (
+    notice_id TEXT PRIMARY KEY,
+    seq INTEGER NOT NULL UNIQUE REFERENCES events(seq) ON DELETE CASCADE,
+    thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+    after_turn_id TEXT NOT NULL REFERENCES turns(id) ON DELETE CASCADE,
+    child_thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+    child_run_id TEXT NOT NULL UNIQUE REFERENCES runs(id) ON DELETE CASCADE,
+    child_title TEXT NOT NULL,
+    task_name TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('completed', 'failed', 'cancelled')),
+    summary TEXT NOT NULL,
+    content TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX agent_notices_turn_seq_idx
+ON agent_notices(after_turn_id, seq ASC);
+
+CREATE INDEX agent_notices_thread_seq_idx
+ON agent_notices(thread_id, seq ASC);
 
 CREATE TABLE run_configs (
     run_id TEXT PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,

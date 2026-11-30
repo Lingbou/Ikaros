@@ -52,6 +52,17 @@ function eventExcerpt(event: AgentEvent, t: Translate): string {
       return cleanExcerpt(event.path);
     case "status":
       return cleanExcerpt(resolveEventText(event.label, t));
+    case "agent_notice":
+      return cleanExcerpt(
+        t(
+          event.status === "completed"
+            ? "events.agentNotice.completed"
+            : event.status === "cancelled"
+              ? "events.agentNotice.cancelled"
+              : "events.agentNotice.failed",
+          { title: event.childTitle },
+        ),
+      );
   }
 }
 
