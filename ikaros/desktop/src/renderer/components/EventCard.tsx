@@ -218,6 +218,10 @@ function toolCallSummary(event: ToolCallEvent): string {
       return oneLine(args.task_name ?? args.message, 110);
     case "wait_agent":
       return oneLine(args.target, 90);
+    case "send_message":
+      return oneLine(args.message ?? args.target, 110);
+    case "followup_task":
+      return oneLine(args.message ?? args.target, 110);
     case "list_agents":
       return oneLine(args.pathPrefix ?? "all live agents", 90);
     case "interrupt_agent":

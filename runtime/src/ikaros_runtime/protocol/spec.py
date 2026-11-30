@@ -4,7 +4,7 @@ from typing import Final
 
 from ..errors import MEMORY_OPERATION_REASON_CODES
 
-PROTOCOL_VERSION: Final = 14
+PROTOCOL_VERSION: Final = 15
 JSONRPC_VERSION: Final = "2.0"
 SERVER_NAME: Final = "ikaros-runtime"
 INITIALIZE_METHOD: Final = "initialize"
@@ -107,6 +107,8 @@ PROVIDER_TOOL_IDS: Final = (
     "memory",
     "spawn_agent",
     "wait_agent",
+    "send_message",
+    "followup_task",
     "list_agents",
     "interrupt_agent",
     "close_agent",

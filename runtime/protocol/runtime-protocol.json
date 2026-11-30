@@ -1,5 +1,5 @@
 {
-  "protocolVersion": 14,
+  "protocolVersion": 15,
   "jsonrpcVersion": "2.0",
   "serverName": "ikaros-runtime",
   "initializeMethod": "initialize",
@@ -101,6 +101,8 @@
     "memory",
     "spawn_agent",
     "wait_agent",
+    "send_message",
+    "followup_task",
     "list_agents",
     "interrupt_agent",
     "close_agent"

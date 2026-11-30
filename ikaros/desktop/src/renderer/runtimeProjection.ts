@@ -353,6 +353,8 @@ const SEARCH_TOOL_RESULTS: Record<
 const MEMORY_TOOL_NAME = "memory";
 const SPAWN_AGENT_TOOL_NAME = "spawn_agent";
 const WAIT_AGENT_TOOL_NAME = "wait_agent";
+const SEND_MESSAGE_TOOL_NAME = "send_message";
+const FOLLOWUP_TASK_TOOL_NAME = "followup_task";
 const LIST_AGENTS_TOOL_NAME = "list_agents";
 const INTERRUPT_AGENT_TOOL_NAME = "interrupt_agent";
 const CLOSE_AGENT_TOOL_NAME = "close_agent";
@@ -360,6 +362,8 @@ const CLOSE_AGENT_TOOL_NAME = "close_agent";
 const AGENT_TOOL_LABELS = {
   [SPAWN_AGENT_TOOL_NAME]: "tool.spawnAgent",
   [WAIT_AGENT_TOOL_NAME]: "tool.waitAgent",
+  [SEND_MESSAGE_TOOL_NAME]: "tool.sendMessage",
+  [FOLLOWUP_TASK_TOOL_NAME]: "tool.followupTask",
   [LIST_AGENTS_TOOL_NAME]: "tool.listAgents",
   [INTERRUPT_AGENT_TOOL_NAME]: "tool.interruptAgent",
   [CLOSE_AGENT_TOOL_NAME]: "tool.closeAgent",
@@ -384,6 +388,16 @@ const AGENT_TOOL_RESULTS: Record<
     success: "result.agentWaitCompleted",
     error: "result.agentWaitFailed",
     interrupted: "result.agentWaitInterrupted",
+  },
+  [SEND_MESSAGE_TOOL_NAME]: {
+    success: "result.agentMessageSent",
+    error: "result.agentMessageFailed",
+    interrupted: "result.agentMessageFailed",
+  },
+  [FOLLOWUP_TASK_TOOL_NAME]: {
+    success: "result.agentFollowupStarted",
+    error: "result.agentFollowupFailed",
+    interrupted: "result.agentFollowupFailed",
   },
   [LIST_AGENTS_TOOL_NAME]: {
     success: "result.agentListed",
@@ -488,6 +502,8 @@ function projectThreadResultDetails(
 const SESSION_TOOL_NAMES = new Set([
   SPAWN_AGENT_TOOL_NAME,
   WAIT_AGENT_TOOL_NAME,
+  SEND_MESSAGE_TOOL_NAME,
+  FOLLOWUP_TASK_TOOL_NAME,
   LIST_AGENTS_TOOL_NAME,
   INTERRUPT_AGENT_TOOL_NAME,
   CLOSE_AGENT_TOOL_NAME,

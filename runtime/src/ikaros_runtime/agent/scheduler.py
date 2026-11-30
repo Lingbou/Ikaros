@@ -221,7 +221,7 @@ class AgentScheduler:
         attachments: Sequence[AttachmentRef] = (),
     ) -> bool:
         entry = self._entries.get(run_id)
-        if entry is None or entry.state != "running":
+        if entry is None or entry.state not in {"queued", "running"}:
             return False
         steer = getattr(self._loop, "steer", None)
         if steer is None:

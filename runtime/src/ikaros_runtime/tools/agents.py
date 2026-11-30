@@ -23,6 +23,8 @@ from .core import (
 
 SPAWN_AGENT_TOOL_NAME = "spawn_agent"
 WAIT_AGENT_TOOL_NAME = "wait_agent"
+SEND_MESSAGE_TOOL_NAME = "send_message"
+FOLLOWUP_TASK_TOOL_NAME = "followup_task"
 LIST_AGENTS_TOOL_NAME = "list_agents"
 INTERRUPT_AGENT_TOOL_NAME = "interrupt_agent"
 CLOSE_AGENT_TOOL_NAME = "close_agent"
@@ -45,6 +47,26 @@ class AgentBackend(Protocol):
         caller_thread_id: str,
         target: str,
         timeout_ms: int,
+        cancellation: CancellationToken,
+    ) -> JsonObject: ...
+
+    async def send_message(
+        self,
+        *,
+        caller_thread_id: str,
+        request_id: str,
+        target: str,
+        message: str,
+    ) -> JsonObject: ...
+
+    async def followup_task(
+        self,
+        *,
+        caller_thread_id: str,
+        parent_run_id: str,
+        request_id: str,
+        target: str,
+        message: str,
         cancellation: CancellationToken,
     ) -> JsonObject: ...
 
@@ -291,6 +313,196 @@ class WaitAgentTool:
 
 
 @dataclass(frozen=True, slots=True)
+class SendMessageTool:
+    """Send persisted guidance to a queued or running Agent."""
+
+    backend: AgentBackend
+
+    @property
+    def definition(self) -> ToolDefinition:
+        return ToolDefinition(
+            name=SEND_MESSAGE_TOOL_NAME,
+            description=(
+                "Send guidance to an Agent that already has a queued or running Run. "
+                "The message is persisted as run-steer input for the next model step; "
+                "it does not start a new Turn. Use followup_task when the Agent is idle."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "target": {"type": "string", "minLength": 1},
+                    "message": {"type": "string", "minLength": 1},
+                },
+                "required": ["target", "message"],
+                "additionalProperties": False,
+            },
+            mutating=True,
+        )
+
+    async def execute(
+        self,
+        call: ToolCall,
+        *,
+        cancellation: CancellationToken,
+        context: ToolExecutionContext,
+    ) -> ToolResult:
+        cancellation.raise_if_cancelled()
+        problem = require_exact_arguments(
+            call.arguments,
+            required={"target", "message"},
+            optional=set(),
+        )
+        if problem is not None:
+            return ToolResult.rejected(call, code="invalid_arguments", message=problem)
+        target = call.arguments["target"]
+        message = call.arguments["message"]
+        if not isinstance(target, str) or not target.strip():
+            return ToolResult.rejected(
+                call,
+                code="invalid_arguments",
+                message="target must be a non-empty string",
+            )
+        if not isinstance(message, str) or not message.strip():
+            return ToolResult.rejected(
+                call,
+                code="invalid_arguments",
+                message="message must be a non-empty string",
+            )
+        try:
+            payload = await self.backend.send_message(
+                caller_thread_id=context.thread_id,
+                request_id=context.item_id,
+                target=target.strip(),
+                message=message,
+            )
+        except ValueError as error:
+            return ToolResult.rejected(
+                call,
+                code=str(getattr(error, "code", "agent_message_failed")),
+                message=str(error),
+            )
+        cancellation.raise_if_cancelled()
+        task_name = str(payload.get("taskName", ""))
+        run_id = str(payload.get("runId", ""))
+        status = str(payload.get("status", "unknown"))
+        return ToolResult(
+            tool_call_id=call.id,
+            tool_name=call.name,
+            ok=True,
+            output=(
+                f"Delivered guidance to Agent {task_name or target} "
+                f"(run {run_id}, status: {status})."
+            ),
+            details={
+                "accepted": payload.get("accepted") is True,
+                "delivery": str(payload.get("delivery", "steered")),
+                "threadId": str(payload.get("threadId", "")),
+                "runId": run_id,
+                "taskName": task_name,
+                "nickname": payload.get("nickname"),
+                "status": status,
+            },
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class FollowupTaskTool:
+    """Start work for an idle Agent or resume a closed Agent Thread."""
+
+    backend: AgentBackend
+
+    @property
+    def definition(self) -> ToolDefinition:
+        return ToolDefinition(
+            name=FOLLOWUP_TASK_TOOL_NAME,
+            description=(
+                "Start a new Turn for an idle Agent, or resume a closed Agent Thread. "
+                "The target must not have an active Run; use send_message for guidance "
+                "to a queued or running Agent."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "target": {"type": "string", "minLength": 1},
+                    "message": {"type": "string", "minLength": 1},
+                },
+                "required": ["target", "message"],
+                "additionalProperties": False,
+            },
+            mutating=True,
+        )
+
+    async def execute(
+        self,
+        call: ToolCall,
+        *,
+        cancellation: CancellationToken,
+        context: ToolExecutionContext,
+    ) -> ToolResult:
+        cancellation.raise_if_cancelled()
+        problem = require_exact_arguments(
+            call.arguments,
+            required={"target", "message"},
+            optional=set(),
+        )
+        if problem is not None:
+            return ToolResult.rejected(call, code="invalid_arguments", message=problem)
+        target = call.arguments["target"]
+        message = call.arguments["message"]
+        if not isinstance(target, str) or not target.strip():
+            return ToolResult.rejected(
+                call,
+                code="invalid_arguments",
+                message="target must be a non-empty string",
+            )
+        if not isinstance(message, str) or not message.strip():
+            return ToolResult.rejected(
+                call,
+                code="invalid_arguments",
+                message="message must be a non-empty string",
+            )
+        try:
+            payload = await self.backend.followup_task(
+                caller_thread_id=context.thread_id,
+                parent_run_id=context.run_id,
+                request_id=context.item_id,
+                target=target.strip(),
+                message=message,
+                cancellation=cancellation,
+            )
+        except ValueError as error:
+            return ToolResult.rejected(
+                call,
+                code=str(getattr(error, "code", "agent_followup_failed")),
+                message=str(error),
+            )
+        cancellation.raise_if_cancelled()
+        task_name = str(payload.get("taskName", ""))
+        thread_id = str(payload.get("threadId", ""))
+        turn_id = str(payload.get("turnId", ""))
+        run_id = str(payload.get("runId", ""))
+        status = str(payload.get("status", "unknown"))
+        return ToolResult(
+            tool_call_id=call.id,
+            tool_name=call.name,
+            ok=True,
+            output=(
+                f"Started follow-up for Agent {task_name or target} "
+                f"(thread {thread_id} / run {run_id}, status: {status})."
+            ),
+            details={
+                "accepted": payload.get("accepted") is True,
+                "threadId": thread_id,
+                "turnId": turn_id,
+                "runId": run_id,
+                "taskName": task_name,
+                "nickname": payload.get("nickname"),
+                "status": status,
+            },
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class ListAgentsTool:
     """List live Agents in the caller's persisted root tree."""
 
@@ -519,14 +731,18 @@ class CloseAgentTool:
 __all__ = [
     "AGENT_TASK_NAME_MAX_CHARS",
     "CLOSE_AGENT_TOOL_NAME",
+    "FOLLOWUP_TASK_TOOL_NAME",
     "CloseAgentTool",
+    "FollowupTaskTool",
     "INTERRUPT_AGENT_TOOL_NAME",
     "InterruptAgentTool",
     "LIST_AGENTS_TOOL_NAME",
     "ListAgentsTool",
+    "SEND_MESSAGE_TOOL_NAME",
     "SPAWN_AGENT_TOOL_NAME",
     "WAIT_AGENT_TOOL_NAME",
     "AgentBackend",
+    "SendMessageTool",
     "SpawnAgentTool",
     "WaitAgentTool",
 ]

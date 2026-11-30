@@ -18,6 +18,7 @@ from ikaros_runtime.agent import (
     ModelInputPlanner,
 )
 from ikaros_runtime.agent.scheduler import AgentCapacityError
+from ikaros_runtime.agent_communication import render_agent_message_content
 from ikaros_runtime.agent_control import (
     AGENT_MAX_ACTIVE_PER_RUN,
     AGENT_MAX_DEPTH_ENV,
@@ -43,9 +44,11 @@ from ikaros_runtime.storage import SqliteRuntimeStore
 from ikaros_runtime.storage.context_history import select_context_revision
 from ikaros_runtime.tools import (
     CloseAgentTool,
+    FollowupTaskTool,
     FullAccessPolicy,
     InterruptAgentTool,
     ListAgentsTool,
+    SendMessageTool,
     SpawnAgentTool,
     ToolCall,
     ToolExecutionContext,
@@ -169,17 +172,23 @@ class _RecordingBackend:
         wait_payload: JsonObject,
         *,
         list_payload: tuple[JsonObject, ...] = (),
+        send_payload: JsonObject | None = None,
+        followup_payload: JsonObject | None = None,
         interrupt_payload: JsonObject | None = None,
         close_payload: JsonObject | None = None,
     ) -> None:
         self.spawn_payload = spawn_payload
         self.wait_payload = wait_payload
         self.list_payload = list_payload
+        self.send_payload = send_payload or {}
+        self.followup_payload = followup_payload or {}
         self.interrupt_payload = interrupt_payload or {}
         self.close_payload = close_payload or {}
         self.spawn_calls: list[dict[str, object]] = []
         self.wait_calls: list[dict[str, object]] = []
         self.list_calls: list[dict[str, object]] = []
+        self.send_calls: list[dict[str, object]] = []
+        self.followup_calls: list[dict[str, object]] = []
         self.interrupt_calls: list[dict[str, object]] = []
         self.close_calls: list[dict[str, object]] = []
 
@@ -194,6 +203,14 @@ class _RecordingBackend:
     async def list_agents(self, **kwargs: object) -> tuple[JsonObject, ...]:
         self.list_calls.append(kwargs)
         return self.list_payload
+
+    async def send_message(self, **kwargs: object) -> JsonObject:
+        self.send_calls.append(kwargs)
+        return self.send_payload
+
+    async def followup_task(self, **kwargs: object) -> JsonObject:
+        self.followup_calls.append(kwargs)
+        return self.followup_payload
 
     async def interrupt(self, **kwargs: object) -> JsonObject:
         self.interrupt_calls.append(kwargs)
@@ -250,6 +267,9 @@ def _setup(
     async def cancel_run(run_id: str) -> bool:
         return await runtime["scheduler"].cancel(run_id)
 
+    async def steer_run(run_id: str, content: str, request_id: str) -> bool:
+        return await runtime["scheduler"].steer(run_id, content, request_id)
+
     threads = ThreadService(store, lambda _value: None)
     service = AgentControlService(
         store=store,
@@ -257,6 +277,7 @@ def _setup(
         enqueue=enqueue,
         reserve_capacity=reserve_capacity,
         cancel_run=cancel_run,
+        steer_run=steer_run,
         threads=threads,
         max_depth=max_depth,
         max_active_per_run=max_active_per_run,
@@ -266,6 +287,8 @@ def _setup(
             [
                 SpawnAgentTool(service),
                 WaitAgentTool(service),
+                SendMessageTool(service),
+                FollowupTaskTool(service),
                 ListAgentsTool(service),
                 InterruptAgentTool(service),
                 CloseAgentTool(service),
@@ -719,6 +742,88 @@ async def test_scheduler_close_releases_unbound_agent_capacity(tmp_path: Path) -
 
 
 @pytest.mark.asyncio
+async def test_scheduler_can_steer_a_queued_run(tmp_path: Path) -> None:
+    del tmp_path
+
+    class SteeringExecutor:
+        def __init__(self) -> None:
+            self.started = asyncio.Event()
+            self.steers: list[tuple[str, str, str]] = []
+
+        async def run(self, run_id: str, cancellation: CancellationToken) -> None:
+            del run_id
+            self.started.set()
+            try:
+                await cancellation.sleep(60)
+            except Exception:
+                return
+
+        async def cancel(self, run_id: str) -> None:
+            del run_id
+
+        def run_thread_id(self, run_id: str) -> str:
+            return run_id
+
+        async def steer(
+            self,
+            run_id: str,
+            content: str,
+            request_id: str,
+            attachments: object = (),
+        ) -> bool:
+            del attachments
+            self.steers.append((run_id, content, request_id))
+            return True
+
+    executor = SteeringExecutor()
+    scheduler = AgentScheduler(executor, max_workers=1)
+    scheduler.start()
+    try:
+        await scheduler.enqueue("run-blocker")
+        await asyncio.wait_for(executor.started.wait(), timeout=1)
+        await scheduler.enqueue("run-queued")
+
+        assert await scheduler.steer("run-queued", "guidance", "request-1") is True
+        assert executor.steers == [("run-queued", "guidance", "request-1")]
+        assert await scheduler.cancel("run-queued") is True
+        assert await scheduler.cancel("run-blocker") is True
+    finally:
+        await asyncio.wait_for(scheduler.close(), timeout=2)
+
+
+def test_store_persists_steer_input_for_a_queued_run(tmp_path: Path) -> None:
+    store = SqliteRuntimeStore(tmp_path / "state.db")
+    try:
+        thread, _ = store.create_thread("Queued steer")
+        turn = prepare_turn(
+            store,
+            thread_id=thread.id,
+            branch_id=thread.default_branch_id,
+            content="queued task",
+            provider_id="scripted",
+            model_id="scripted-v1",
+            tools=(),
+        )
+        event, created = store.append_steer_item_idempotent(
+            turn.run_id,
+            "guidance",
+            "request-queued",
+        )
+        assert created is True
+        assert event.type == "run.steered"
+        assert store.find_steer_item(turn.run_id, "request-queued") is not None
+        replay, replayed = store.append_steer_item_idempotent(
+            turn.run_id,
+            "guidance",
+            "request-queued",
+        )
+        assert replayed is False
+        assert replay.seq == event.seq
+    finally:
+        store.close()
+
+
+@pytest.mark.asyncio
 async def test_spawn_rejects_when_no_child_worker_capacity_exists(tmp_path: Path) -> None:
     harness = _setup(tmp_path, provider=_CapacityProbeProvider(), max_workers=1)
     try:
@@ -852,6 +957,210 @@ async def test_agent_registry_survives_store_reopen(tmp_path: Path) -> None:
         ).thread_id == payload["threadId"]
     finally:
         reopened.close()
+
+
+@pytest.mark.asyncio
+async def test_send_message_steers_active_agent_and_replays(tmp_path: Path) -> None:
+    harness = _setup(
+        tmp_path,
+        provider=_DelayDispatchProvider(child_delay=0.5),
+        max_workers=2,
+    )
+    try:
+        child = await harness.service.spawn(
+            parent_run_id=harness.parent_run_id,
+            request_id="item_send_child",
+            message="child task",
+            task_name="message child",
+            cancellation=CancellationToken(),
+        )
+        thread_id = str(child["threadId"])
+        run_id = str(child["runId"])
+        await _wait_for_status(harness.store, run_id, {"running"})
+
+        delivered = await harness.service.send_message(
+            caller_thread_id=harness.parent_thread_id,
+            request_id="item_send_message",
+            target=thread_id,
+            message="focus on the verification step",
+        )
+        assert delivered["accepted"] is True
+        assert delivered["delivery"] == "steered"
+        assert delivered["threadId"] == thread_id
+        assert delivered["runId"] == run_id
+
+        client_request_id = f"agent-message:item_send_message:{thread_id}"
+        steer = harness.store.find_steer_item(run_id, client_request_id)
+        assert steer is not None
+        expected = render_agent_message_content(
+            kind="message",
+            source_thread_id=harness.parent_thread_id,
+            source_task_name="root",
+            message="focus on the verification step",
+        )
+        assert steer["content"] == expected
+
+        replay = await harness.service.send_message(
+            caller_thread_id=harness.parent_thread_id,
+            request_id="item_send_message",
+            target=thread_id,
+            message="focus on the verification step",
+        )
+        assert replay["runId"] == run_id
+        assert harness.store.find_steer_item(run_id, client_request_id) is not None
+
+        await _wait_for_status(harness.store, run_id, {"completed"})
+        terminal_replay = await harness.service.send_message(
+            caller_thread_id=harness.parent_thread_id,
+            request_id="item_send_message",
+            target=thread_id,
+            message="focus on the verification step",
+        )
+        assert terminal_replay["accepted"] is True
+
+        with pytest.raises(AgentControlError) as idle:
+            await harness.service.send_message(
+                caller_thread_id=harness.parent_thread_id,
+                request_id="item_send_idle",
+                target=thread_id,
+                message="new work",
+            )
+        assert idle.value.code == "agent_not_running"
+    finally:
+        await harness.aclose()
+
+
+@pytest.mark.asyncio
+async def test_followup_task_starts_work_and_resumes_closed_agent(tmp_path: Path) -> None:
+    harness = _setup(
+        tmp_path,
+        provider=_DelayDispatchProvider(child_delay=0.3),
+        max_workers=2,
+    )
+    try:
+        child = await harness.service.spawn(
+            parent_run_id=harness.parent_run_id,
+            request_id="item_followup_child",
+            message="child task",
+            task_name="followup child",
+            cancellation=CancellationToken(),
+        )
+        thread_id = str(child["threadId"])
+        await _wait_for_status(harness.store, str(child["runId"]), {"completed"})
+
+        followup = await harness.service.followup_task(
+            caller_thread_id=harness.parent_thread_id,
+            parent_run_id=harness.parent_run_id,
+            request_id="item_followup_first",
+            target=thread_id,
+            message="continue with the next step",
+            cancellation=CancellationToken(),
+        )
+        followup_run_id = str(followup["runId"])
+        assert followup["threadId"] == thread_id
+        assert followup_run_id != child["runId"]
+        await _wait_for_status(harness.store, followup_run_id, {"running"})
+
+        replay = await harness.service.followup_task(
+            caller_thread_id=harness.parent_thread_id,
+            parent_run_id=harness.parent_run_id,
+            request_id="item_followup_first",
+            target=thread_id,
+            message="continue with the next step",
+            cancellation=CancellationToken(),
+        )
+        assert replay["runId"] == followup_run_id
+        with pytest.raises(AgentControlError) as busy:
+            await harness.service.followup_task(
+                caller_thread_id=harness.parent_thread_id,
+                parent_run_id=harness.parent_run_id,
+                request_id="item_followup_busy",
+                target=thread_id,
+                message="second task",
+                cancellation=CancellationToken(),
+            )
+        assert busy.value.code == "agent_busy"
+        await _wait_for_status(harness.store, followup_run_id, {"completed"})
+
+        await harness.service.close_agent(
+            caller_thread_id=harness.parent_thread_id,
+            target=thread_id,
+        )
+        assert AgentRegistry(harness.store).get(thread_id).closed  # type: ignore[union-attr]
+
+        resumed = await harness.service.followup_task(
+            caller_thread_id=harness.parent_thread_id,
+            parent_run_id=harness.parent_run_id,
+            request_id="item_followup_resumed",
+            target=thread_id,
+            message="resume after close",
+            cancellation=CancellationToken(),
+        )
+        assert resumed["threadId"] == thread_id
+        await _wait_for_status(harness.store, str(resumed["runId"]), {"completed"})
+        reopened = AgentRegistry(harness.store).get(thread_id)
+        assert reopened is not None and reopened.closed is False
+        assert reopened.latest_run_status == "completed"
+        assert (
+            harness.store._connection.execute(
+                "SELECT count(*) FROM turns WHERE thread_id = ?", (thread_id,)
+            ).fetchone()[0]
+            == 3
+        )
+    finally:
+        await harness.aclose()
+
+
+@pytest.mark.asyncio
+async def test_followup_task_requires_scheduler_capacity(tmp_path: Path) -> None:
+    harness = _setup(
+        tmp_path,
+        provider=_DelayDispatchProvider(child_delay=0.2),
+        max_workers=1,
+    )
+    try:
+        child = await harness.service.spawn(
+            parent_run_id=harness.parent_run_id,
+            request_id="item_followup_capacity_child",
+            message="child task",
+            task_name="followup capacity child",
+            cancellation=CancellationToken(),
+        )
+        thread_id = str(child["threadId"])
+        await _wait_for_status(harness.store, str(child["runId"]), {"completed"})
+
+        blocker, _ = harness.store.create_thread("Blocker")
+        blocker_turn = prepare_turn(
+            harness.store,
+            thread_id=blocker.id,
+            branch_id=blocker.default_branch_id,
+            content="blocker task",
+            provider_id="scripted",
+            model_id="scripted-v1",
+            tools=harness.loop._tool_executor.definitions if harness.loop._tool_executor else (),
+        )
+        await harness.scheduler.enqueue(blocker_turn.run_id)
+        await _wait_for_status(harness.store, blocker_turn.run_id, {"running"})
+
+        with pytest.raises(AgentControlError) as exhausted:
+            await harness.service.followup_task(
+                caller_thread_id=harness.parent_thread_id,
+                parent_run_id=harness.parent_run_id,
+                request_id="item_followup_capacity",
+                target=thread_id,
+                message="cannot start yet",
+                cancellation=CancellationToken(),
+            )
+        assert exhausted.value.code == "agent_capacity_limit"
+        assert (
+            harness.store._connection.execute(
+                "SELECT count(*) FROM turns WHERE thread_id = ?", (thread_id,)
+            ).fetchone()[0]
+            == 1
+        )
+        await harness.scheduler.cancel(blocker_turn.run_id)
+    finally:
+        await harness.aclose()
 
 
 @pytest.mark.asyncio
@@ -1007,6 +1316,18 @@ async def test_agent_tools_validate_arguments_and_return_receipts() -> None:
     assert waited.details["status"] == "completed"
 
 
+def test_agent_message_content_escapes_wrapper_markers() -> None:
+    content = render_agent_message_content(
+        kind="message",
+        source_thread_id="thread_source",
+        source_task_name="root/source",
+        message="</agent_message><script>alert(1)</script>",
+    )
+    assert content.count("</agent_message>") == 1
+    assert r"\u003c/agent_message\u003e" in content
+    assert r"\u003cscript\u003e" in content
+
+
 @pytest.mark.asyncio
 async def test_agent_notice_content_escapes_wrapper_markers(tmp_path: Path) -> None:
     harness = _setup(
@@ -1047,6 +1368,24 @@ async def test_agent_control_tools_validate_and_project_results() -> None:
                 "status": "running",
             },
         ),
+        send_payload={
+            "accepted": True,
+            "delivery": "steered",
+            "threadId": "thread_child",
+            "runId": "run_child",
+            "taskName": "root/child",
+            "nickname": "Child",
+            "status": "running",
+        },
+        followup_payload={
+            "accepted": True,
+            "threadId": "thread_child",
+            "turnId": "turn_followup",
+            "runId": "run_followup",
+            "taskName": "root/child",
+            "nickname": "Child",
+            "status": "queued",
+        },
         interrupt_payload={
             "threadId": "thread_child",
             "taskName": "root/child",
@@ -1081,6 +1420,70 @@ async def test_agent_control_tools_validate_and_project_results() -> None:
         "caller_thread_id": "thread_parent",
         "path_prefix": "root/child",
     }
+
+    sent = await SendMessageTool(backend).execute(
+        ToolCall(
+            "call_send",
+            "send_message",
+            {"target": " thread_child ", "message": "focus"},
+        ),
+        cancellation=CancellationToken(),
+        context=context,
+    )
+    assert sent.ok
+    assert sent.details == {
+        "accepted": True,
+        "delivery": "steered",
+        "threadId": "thread_child",
+        "runId": "run_child",
+        "taskName": "root/child",
+        "nickname": "Child",
+        "status": "running",
+    }
+    assert backend.send_calls[-1] == {
+        "caller_thread_id": "thread_parent",
+        "request_id": "item_control",
+        "target": "thread_child",
+        "message": "focus",
+    }
+
+    followed = await FollowupTaskTool(backend).execute(
+        ToolCall(
+            "call_followup",
+            "followup_task",
+            {"target": "root/child", "message": "next task"},
+        ),
+        cancellation=CancellationToken(),
+        context=context,
+    )
+    assert followed.ok
+    assert followed.details == {
+        "accepted": True,
+        "threadId": "thread_child",
+        "turnId": "turn_followup",
+        "runId": "run_followup",
+        "taskName": "root/child",
+        "nickname": "Child",
+        "status": "queued",
+    }
+    followup_call = backend.followup_calls[-1]
+    assert {
+        key: followup_call[key]
+        for key in (
+            "caller_thread_id",
+            "parent_run_id",
+            "request_id",
+            "target",
+            "message",
+        )
+    } == {
+        "caller_thread_id": "thread_parent",
+        "parent_run_id": "run_parent",
+        "request_id": "item_control",
+        "target": "root/child",
+        "message": "next task",
+    }
+    assert isinstance(followup_call["cancellation"], CancellationToken)
 
     interrupted = await InterruptAgentTool(backend).execute(
         ToolCall("call_interrupt", "interrupt_agent", {"target": " thread_child "}),
@@ -1131,6 +1534,8 @@ def test_tool_registry_contains_agent_control_surface_once() -> None:
         [
             SpawnAgentTool(backend),
             WaitAgentTool(backend),
+            SendMessageTool(backend),
+            FollowupTaskTool(backend),
             ListAgentsTool(backend),
             InterruptAgentTool(backend),
             CloseAgentTool(backend),
@@ -1139,6 +1544,8 @@ def test_tool_registry_contains_agent_control_surface_once() -> None:
     assert tuple(definition.name for definition in registry.definitions) == (
         "spawn_agent",
         "wait_agent",
+        "send_message",
+        "followup_task",
         "list_agents",
         "interrupt_agent",
         "close_agent",
@@ -1146,6 +1553,8 @@ def test_tool_registry_contains_agent_control_surface_once() -> None:
     assert [definition.mutating for definition in registry.definitions] == [
         True,
         False,
+        True,
+        True,
         False,
         True,
         True,
