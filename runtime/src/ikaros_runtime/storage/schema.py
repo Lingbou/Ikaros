@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-SCHEMA_VERSION = 21
+SCHEMA_VERSION = 22
 _FILE_CHANGES_SCHEMA = """
 CREATE TABLE file_changes (
     tool_call_item_id TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
@@ -134,6 +134,42 @@ ON agent_notices(after_turn_id, seq ASC);
 
 CREATE INDEX agent_notices_thread_seq_idx
 ON agent_notices(thread_id, seq ASC);
+
+CREATE TABLE agent_mailbox (
+    message_id TEXT PRIMARY KEY,
+    seq INTEGER NOT NULL UNIQUE REFERENCES events(seq) ON DELETE CASCADE,
+    target_thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+    source_thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+    source_task_name TEXT NOT NULL,
+    content TEXT NOT NULL,
+    client_request_id TEXT NOT NULL UNIQUE,
+    status TEXT NOT NULL CHECK (status IN ('pending', 'consumed')),
+    created_at TEXT NOT NULL,
+    consumed_at TEXT,
+    consumed_run_id TEXT REFERENCES runs(id) ON DELETE CASCADE,
+    consumed_event_seq INTEGER REFERENCES events(seq) ON DELETE CASCADE,
+    consumed_by_followup_request_id TEXT,
+    CHECK (
+        (status = 'pending'
+         AND consumed_at IS NULL
+         AND consumed_run_id IS NULL
+         AND consumed_event_seq IS NULL
+         AND consumed_by_followup_request_id IS NULL)
+        OR
+        (status = 'consumed'
+         AND consumed_at IS NOT NULL
+         AND consumed_run_id IS NOT NULL
+         AND consumed_event_seq IS NOT NULL
+         AND consumed_by_followup_request_id IS NOT NULL)
+    )
+);
+
+CREATE INDEX agent_mailbox_pending_idx
+ON agent_mailbox(target_thread_id, seq ASC) WHERE status = 'pending';
+
+CREATE INDEX agent_mailbox_consumed_request_idx
+ON agent_mailbox(consumed_by_followup_request_id)
+WHERE status = 'consumed';
 
 CREATE TABLE run_configs (
     run_id TEXT PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,

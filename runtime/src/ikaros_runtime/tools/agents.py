@@ -379,9 +379,10 @@ class SendMessageTool:
         return ToolDefinition(
             name=SEND_MESSAGE_TOOL_NAME,
             description=(
-                "Send guidance to an Agent that already has a queued or running Run. "
-                "The message is persisted as run-steer input for the next model step; "
-                "it does not start a new Turn. Use followup_task when the Agent is idle."
+                "Send guidance to an Agent. If a Run is queued or running, persist "
+                "the message as steer input for its next model step. If the Agent is "
+                "idle or closed, persist it in a durable mailbox without starting a "
+                "Turn; the next followup_task consumes queued messages first."
             ),
             input_schema={
                 "type": "object",
@@ -441,26 +442,45 @@ class SendMessageTool:
         task_name = str(payload.get("taskName", ""))
         run_id = str(payload.get("runId", ""))
         status = str(payload.get("status", "unknown"))
+        delivery = str(payload.get("delivery", "steered"))
+        pending_mailbox_count = payload.get("pendingMailboxCount")
+        output = (
+            f"Queued guidance for Agent {task_name or target}; "
+            "it will be delivered before the next follow-up task."
+            if delivery == "queued"
+            else f"Delivered guidance to Agent {task_name or target} "
+            f"(run {run_id}, status: {status})."
+        )
+        details = {
+            "accepted": payload.get("accepted") is True,
+            "delivery": delivery,
+            "threadId": str(payload.get("threadId", "")),
+            "runId": run_id,
+            "taskName": task_name,
+            "nickname": payload.get("nickname"),
+            "status": status,
+            "providerId": payload.get("providerId"),
+            "modelId": payload.get("modelId"),
+            "reasoningEffort": payload.get("reasoningEffort"),
+        }
+        if delivery == "queued":
+            details.update(
+                {
+                    "mailboxMessageId": payload.get("mailboxMessageId"),
+                    "mailboxStatus": payload.get("mailboxStatus"),
+                    "pendingMailboxCount": (
+                        pending_mailbox_count
+                        if isinstance(pending_mailbox_count, int)
+                        else None
+                    ),
+                }
+            )
         return ToolResult(
             tool_call_id=call.id,
             tool_name=call.name,
             ok=True,
-            output=(
-                f"Delivered guidance to Agent {task_name or target} "
-                f"(run {run_id}, status: {status})."
-            ),
-            details={
-                "accepted": payload.get("accepted") is True,
-                "delivery": str(payload.get("delivery", "steered")),
-                "threadId": str(payload.get("threadId", "")),
-                "runId": run_id,
-                "taskName": task_name,
-                "nickname": payload.get("nickname"),
-                "status": status,
-                "providerId": payload.get("providerId"),
-                "modelId": payload.get("modelId"),
-                "reasoningEffort": payload.get("reasoningEffort"),
-            },
+            output=output,
+            details=details,
         )
 
 
@@ -476,9 +496,10 @@ class FollowupTaskTool:
             name=FOLLOWUP_TASK_TOOL_NAME,
             description=(
                 "Start a new Turn for an idle Agent, or resume a closed Agent Thread. "
-                "The target must not have an active Run; use send_message for guidance "
-                "to a queued or running Agent. Optional provider_id/model_id/"
-                "reasoning_effort replace the target Agent profile."
+                "Pending mailbox messages are delivered before this task. The target "
+                "must not have an active Run; use send_message for guidance to a "
+                "running Agent. Optional provider_id/model_id/reasoning_effort "
+                "replace the target Agent profile."
             ),
             input_schema={
                 "type": "object",
@@ -557,26 +578,48 @@ class FollowupTaskTool:
         turn_id = str(payload.get("turnId", ""))
         run_id = str(payload.get("runId", ""))
         status = str(payload.get("status", "unknown"))
+        mailbox_message_ids = payload.get("mailboxMessageIds")
+        mailbox_ids = (
+            tuple(value for value in mailbox_message_ids if isinstance(value, str))
+            if isinstance(mailbox_message_ids, list)
+            else ()
+        )
+        mailbox_count = len(mailbox_ids)
+        pending_mailbox_count = payload.get("pendingMailboxCount")
+        details = {
+            "accepted": payload.get("accepted") is True,
+            "threadId": thread_id,
+            "turnId": turn_id,
+            "runId": run_id,
+            "taskName": task_name,
+            "nickname": payload.get("nickname"),
+            "status": status,
+            "providerId": payload.get("providerId"),
+            "modelId": payload.get("modelId"),
+            "reasoningEffort": payload.get("reasoningEffort"),
+        }
+        if "mailboxMessageIds" in payload:
+            details.update(
+                {
+                    "mailboxMessageCount": mailbox_count,
+                    "mailboxMessageIds": list(mailbox_ids),
+                    "pendingMailboxCount": (
+                        pending_mailbox_count
+                        if isinstance(pending_mailbox_count, int)
+                        else None
+                    ),
+                }
+            )
         return ToolResult(
             tool_call_id=call.id,
             tool_name=call.name,
             ok=True,
             output=(
-                f"Started follow-up for Agent {task_name or target} "
+                f"Started follow-up for Agent {task_name or target}"
+                f"{f' with {mailbox_count} queued message(s)' if mailbox_count else ''} "
                 f"(thread {thread_id} / run {run_id}, status: {status})."
             ),
-            details={
-                "accepted": payload.get("accepted") is True,
-                "threadId": thread_id,
-                "turnId": turn_id,
-                "runId": run_id,
-                "taskName": task_name,
-                "nickname": payload.get("nickname"),
-                "status": status,
-                "providerId": payload.get("providerId"),
-                "modelId": payload.get("modelId"),
-                "reasoningEffort": payload.get("reasoningEffort"),
-            },
+            details=details,
         )
 
 

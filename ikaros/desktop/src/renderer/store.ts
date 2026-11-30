@@ -2994,7 +2994,9 @@ function validateRuntimeAgentTreeResult(
       typeof agent.parentThreadId !== "string" ||
       typeof agent.taskName !== "string" ||
       !Number.isInteger(agent.depth) ||
-      agent.depth < 1
+      agent.depth < 1 ||
+      !Number.isInteger(agent.pendingMailboxCount) ||
+      agent.pendingMailboxCount < 0
     ) {
       throw new Error("Runtime returned an invalid Agent tree entry.");
     }
@@ -3058,7 +3060,9 @@ function runtimeEventMayChangeAgentTree(event: RuntimeJournalEvent): boolean {
     event.type === "thread.unarchived" ||
     event.type === "run.state_changed" ||
     event.type === "run.settled" ||
-    event.type === "agent.notice"
+    event.type === "agent.notice" ||
+    event.type === "agent.message_queued" ||
+    event.type === "agent.message_consumed"
   );
 }
 

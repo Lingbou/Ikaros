@@ -56,6 +56,7 @@ function AgentTreeRow({
   providerId,
   modelId,
   reasoningEffort,
+  pendingMailboxCount,
   selected,
   onSelect,
 }: {
@@ -66,6 +67,7 @@ function AgentTreeRow({
   providerId?: string | null;
   modelId?: string | null;
   reasoningEffort?: string | null;
+  pendingMailboxCount?: number;
   selected: boolean;
   onSelect: () => void;
 }) {
@@ -113,6 +115,11 @@ function AgentTreeRow({
             {reasoningEffort ? (
               <span className="shrink-0 rounded bg-[var(--panel-raised)] px-1 py-0.5 text-[9px] leading-3 text-[var(--muted)]">
                 {reasoningEffort}
+              </span>
+            ) : null}
+            {pendingMailboxCount ? (
+              <span className="shrink-0 rounded bg-[var(--accent)]/15 px-1 py-0.5 text-[9px] leading-3 text-[var(--accent)]">
+                {t("agentTree.mailbox", { count: pendingMailboxCount })}
               </span>
             ) : null}
           </span>
@@ -211,6 +218,7 @@ export function AgentTree() {
             providerId={agent.providerId}
             modelId={agent.modelId}
             reasoningEffort={agent.reasoningEffort}
+            pendingMailboxCount={agent.pendingMailboxCount}
             selected={panelThreadId === agent.threadId}
             onSelect={() => openThreadPanel(agent.threadId)}
           />

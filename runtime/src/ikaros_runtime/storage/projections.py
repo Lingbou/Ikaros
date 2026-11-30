@@ -37,6 +37,7 @@ from ..security import (
     json_contains_protected_value,
     json_values_contain_protected_value,
 )
+from .agent_mailbox import AgentMailboxMessage, insert_agent_mailbox_message
 from .agent_notices import insert_agent_notice
 from .context_history import (
     load_context_for_revision,
@@ -119,6 +120,14 @@ def contains_protected_projection_values(
                 return True
         elif contains_protected_value(content, values) or json_contains_protected_value(
             data, values
+        ):
+            return True
+    for row in connection.execute(
+        "SELECT source_task_name, content FROM agent_mailbox"
+    ).fetchall():
+        if json_contains_protected_value(
+            (row["source_task_name"], row["content"]),
+            values,
         ):
             return True
     for row in connection.execute(
@@ -466,6 +475,120 @@ def apply_event(
         ):
             raise RuntimeError("Agent notice scope is invalid")
         insert_agent_notice(connection, notice)
+        return
+    if event_type == "agent.message_queued":
+        _require_keys(
+            payload,
+            {
+                "messageId",
+                "sourceThreadId",
+                "sourceTaskName",
+                "content",
+                "clientRequestId",
+            },
+        )
+        for label, key in (
+            ("message ID", "messageId"),
+            ("source Thread ID", "sourceThreadId"),
+            ("source task name", "sourceTaskName"),
+            ("content", "content"),
+            ("client request ID", "clientRequestId"),
+        ):
+            value = payload[key]
+            if not isinstance(value, str) or not value.strip():
+                raise RuntimeError(f"agent.message_queued {label} is invalid")
+        target = connection.execute(
+            "SELECT default_branch_id FROM threads WHERE id = ?",
+            (event.thread_id,),
+        ).fetchone()
+        source = connection.execute(
+            "SELECT 1 FROM threads WHERE id = ?",
+            (payload["sourceThreadId"],),
+        ).fetchone()
+        if target is None or source is None:
+            raise RuntimeError("agent.message_queued Thread scope is invalid")
+        _require_event_scope(
+            event,
+            thread_id=event.thread_id,
+            branch_id=str(target["default_branch_id"]),
+            turn_id=None,
+            run_id=None,
+            item_id=None,
+        )
+        insert_agent_mailbox_message(
+            connection,
+            AgentMailboxMessage(
+                message_id=str(payload["messageId"]),
+                seq=event.seq,
+                target_thread_id=str(event.thread_id),
+                source_thread_id=str(payload["sourceThreadId"]),
+                source_task_name=str(payload["sourceTaskName"]),
+                content=str(payload["content"]),
+                client_request_id=str(payload["clientRequestId"]),
+                status="pending",
+                created_at=event.timestamp,
+                consumed_at=None,
+                consumed_run_id=None,
+                consumed_event_seq=None,
+                consumed_by_followup_request_id=None,
+            ),
+        )
+        return
+    if event_type == "agent.message_consumed":
+        _require_keys(
+            payload,
+            {"messageIds", "followupClientRequestId"},
+            {"turnId", "runId"},
+        )
+        raw_message_ids = payload["messageIds"]
+        followup_request_id = payload["followupClientRequestId"]
+        if (
+            not isinstance(raw_message_ids, list)
+            or not raw_message_ids
+            or any(not isinstance(value, str) or not value for value in raw_message_ids)
+            or len(set(raw_message_ids)) != len(raw_message_ids)
+            or not isinstance(followup_request_id, str)
+            or not followup_request_id
+        ):
+            raise RuntimeError("agent.message_consumed payload is invalid")
+        _require_existing_run_scope(connection, event)
+        _require_payload_scope(payload, event, item_required=False)
+        run = connection.execute(
+            "SELECT client_request_id FROM runs WHERE id = ?",
+            (event.run_id,),
+        ).fetchone()
+        if run is None or run["client_request_id"] != followup_request_id:
+            raise RuntimeError("agent.message_consumed Run request is invalid")
+        previous_seq = -1
+        for message_id in raw_message_ids:
+            message = connection.execute(
+                "SELECT seq, target_thread_id, status FROM agent_mailbox WHERE message_id = ?",
+                (message_id,),
+            ).fetchone()
+            if (
+                message is None
+                or str(message["target_thread_id"]) != event.thread_id
+                or message["status"] != "pending"
+                or int(message["seq"]) <= previous_seq
+            ):
+                raise RuntimeError("agent.message_consumed mailbox message is invalid")
+            previous_seq = int(message["seq"])
+            cursor = connection.execute(
+                """
+                UPDATE agent_mailbox
+                SET status = 'consumed', consumed_at = ?, consumed_run_id = ?,
+                    consumed_event_seq = ?, consumed_by_followup_request_id = ?
+                WHERE message_id = ? AND status = 'pending'
+                """,
+                (
+                    event.timestamp,
+                    event.run_id,
+                    event.seq,
+                    followup_request_id,
+                    message_id,
+                ),
+            )
+            _require_one_update(cursor, event_type)
         return
     if event_type == "run.steered":
         _require_keys(
@@ -909,6 +1032,7 @@ def apply_event(
             item_id=None,
         )
         _require_existing_run_scope(connection, event)
+        _require_payload_scope(payload, event, item_required=False)
         run = connection.execute(
             "SELECT status FROM runs WHERE id = ?",
             (event.run_id,),

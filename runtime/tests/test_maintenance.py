@@ -458,6 +458,7 @@ def _projection_rows(connection: sqlite3.Connection) -> dict[str, list[tuple[obj
             "turns",
             "runs",
             "agent_notices",
+            "agent_mailbox",
             "model_usages",
             "items",
         )

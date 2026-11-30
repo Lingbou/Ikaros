@@ -173,6 +173,11 @@ export interface ToolResultEvent extends EventBase {
     providerId?: string;
     modelId?: string;
     reasoningEffort?: string;
+    mailboxMessageId?: string | null;
+    mailboxStatus?: "pending" | "consumed" | null;
+    pendingMailboxCount?: number | null;
+    mailboxMessageCount?: number;
+    mailboxMessageIds?: string[];
   };
 }
 

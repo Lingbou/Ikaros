@@ -12,7 +12,10 @@ SELECT th.id, th.title, th.parent_thread_id, th.agent_parent_run_id, th.agent_pa
        th.agent_depth, th.agent_role, th.agent_nickname, th.archived_at,
        th.created_at, th.updated_at,
        latest.run_id AS latest_run_id, COALESCE(latest.status, 'idle') AS latest_run_status,
-       config.config_json AS latest_run_config_json
+       config.config_json AS latest_run_config_json,
+       (SELECT COUNT(*) FROM agent_mailbox mailbox
+        WHERE mailbox.target_thread_id = th.id AND mailbox.status = 'pending')
+           AS pending_mailbox_count
 FROM threads th
 LEFT JOIN latest_agent_runs latest ON latest.thread_id = th.id
 LEFT JOIN run_configs config ON config.run_id = latest.run_id
@@ -213,6 +216,7 @@ def _snapshot_from_row(row: sqlite3.Row) -> AgentThreadSnapshot:
         reasoning_effort=reasoning_effort,
         created_at=str(row["created_at"]),
         updated_at=str(row["updated_at"]),
+        pending_mailbox_count=int(row["pending_mailbox_count"]),
     )
 
 
