@@ -1,0 +1,93 @@
+{
+  "name": "freehand-desktop",
+  "productName": "Freehand",
+  "version": "0.1.1",
+  "description": "A local-first AI workbench with a bundled Freehand CLI.",
+  "homepage": "https://github.com/microsoft/FreeHand",
+  "license": "MIT",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "smoke": "FREEHAND_DESKTOP_SMOKE=1 electron .",
+    "app": "npm run bundle:cli && node scripts/dev-app.js",
+    "dist": "npm run bundle:cli && electron-builder",
+    "bundle:cli": "sh scripts/bundle-cli.sh",
+    "test:build-deps": "node ../tests/desktop_build_dependencies.js",
+    "test:updates": "node ../tests/desktop_updates.js && node ../tests/desktop_release_updates.js"
+  },
+  "devDependencies": {
+    "electron": "^45.0.0",
+    "electron-builder": "^26.0.0",
+    "js-yaml": "^4.3.2"
+  },
+  "build": {
+    "appId": "com.microsoft.freehand",
+    "files": [
+      "main.js",
+      "preload.js",
+      "package.json",
+      "build/icon.png",
+      "recovery.js",
+      "notice.js",
+      "notice.html",
+      "notice-preload.js",
+      "notice-sound.js",
+      "build/icon-mac.png",
+      "updates.js"
+    ],
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "icon": "build/icon-mac.png",
+      "hardenedRuntime": true,
+      "notarize": true,
+      "entitlements": "build/entitlements.mac.plist"
+    },
+    "linux": {
+      "icon": "build/icon.png",
+      "category": "Development",
+      "maintainer": "Microsoft Corporation",
+      "target": [
+        "AppImage",
+        "deb",
+        "rpm"
+      ]
+    },
+    "extraResources": [
+      {
+        "from": "runtime/freehand",
+        "to": "freehand",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "microsoft",
+        "repo": "FreeHand",
+        "releaseType": "draft",
+        "channel": "latest"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "^6.6.2",
+    "semver": "^7.8.6"
+  },
+  "author": "Microsoft Corporation",
+  "overrides": {
+    "minimatch@>=7 <11.0.1": "^11.0.10",
+    "tar@<=8.0.1": "^8.0.5"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "freehandUpdateChannel": "preview",
+  "freehandMacSigned": false
+}

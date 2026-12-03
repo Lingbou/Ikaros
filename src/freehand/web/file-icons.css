@@ -1,0 +1,65 @@
+/* Colours of the file-type icons in file-icons.js: Pierre's palette, from @pierre/trees 1.0.0
+   (Apache License 2.0). Classes, not style attributes, because the page's Content-Security-Policy allows none.
+   Generated with the icons by scripts/file-icons.mjs. */
+.fi-default { --fi-light: #84848a; --fi-dark: #adadb1; }
+.fi-astro { --fi-light: #a631be; --fi-dark: #d568ea; }
+.fi-babel { --fi-light: #d5a910; --fi-dark: #ffd452; }
+.fi-bash { --fi-light: #199f43; --fi-dark: #5ecc71; }
+.fi-biome { --fi-light: #1a85d4; --fi-dark: #69b1ff; }
+.fi-bootstrap { --fi-light: #693acf; --fi-dark: #9d6afb; }
+.fi-browserslist { --fi-light: #d5a910; --fi-dark: #ffd452; }
+.fi-bun { --fi-light: #594c5b; --fi-dark: #79697b; }
+.fi-c { --fi-light: #1a85d4; --fi-dark: #69b1ff; }
+.fi-cpp { --fi-light: #1a85d4; --fi-dark: #69b1ff; }
+.fi-claude { --fi-light: #d47628; --fi-dark: #ffa359; }
+.fi-css { --fi-light: #693acf; --fi-dark: #9d6afb; }
+.fi-database { --fi-light: #a631be; --fi-dark: #d568ea; }
+.fi-docker { --fi-light: #1a85d4; --fi-dark: #69b1ff; }
+.fi-eslint { --fi-light: #693acf; --fi-dark: #9d6afb; }
+.fi-git { --fi-light: #ff8c5b; --fi-dark: #d5512f; }
+.fi-go { --fi-light: #1ca1c7; --fi-dark: #68cdf2; }
+.fi-graphql { --fi-light: #d32a61; --fi-dark: #ff678d; }
+.fi-html { --fi-light: #d47628; --fi-dark: #ffa359; }
+.fi-image { --fi-light: #d32a61; --fi-dark: #ff678d; }
+.fi-javascript { --fi-light: #d5a910; --fi-dark: #ffd452; }
+.fi-json { --fi-light: #d47628; --fi-dark: #ffa359; }
+.fi-markdown { --fi-light: #199f43; --fi-dark: #5ecc71; }
+.fi-mcp { --fi-light: #17a5af; --fi-dark: #64d1db; }
+.fi-npm { --fi-light: #d52c36; --fi-dark: #ff6762; }
+.fi-oxc { --fi-light: #1ca1c7; --fi-dark: #68cdf2; }
+.fi-postcss { --fi-light: #d52c36; --fi-dark: #ff6762; }
+.fi-prettier { --fi-light: #17a5af; --fi-dark: #64d1db; }
+.fi-python { --fi-light: #1a85d4; --fi-dark: #69b1ff; }
+.fi-react { --fi-light: #1ca1c7; --fi-dark: #68cdf2; }
+.fi-ruby { --fi-light: #d52c36; --fi-dark: #ff6762; }
+.fi-rust { --fi-light: #d47628; --fi-dark: #ffa359; }
+.fi-sass { --fi-light: #d32a61; --fi-dark: #ff678d; }
+.fi-svg { --fi-light: #d47628; --fi-dark: #ffa359; }
+.fi-svelte { --fi-light: #d52c36; --fi-dark: #ff6762; }
+.fi-svgo { --fi-light: #199f43; --fi-dark: #5ecc71; }
+.fi-swift { --fi-light: #d47628; --fi-dark: #ffa359; }
+.fi-table { --fi-light: #17a5af; --fi-dark: #64d1db; }
+.fi-text { --fi-light: #84848a; --fi-dark: #adadb1; }
+.fi-tailwind { --fi-light: #1ca1c7; --fi-dark: #68cdf2; }
+.fi-terraform { --fi-light: #693acf; --fi-dark: #9d6afb; }
+.fi-typescript { --fi-light: #1a85d4; --fi-dark: #69b1ff; }
+.fi-vite { --fi-light: #a631be; --fi-dark: #d568ea; }
+.fi-vscode { --fi-light: #1a85d4; --fi-dark: #69b1ff; }
+.fi-vue { --fi-light: #199f43; --fi-dark: #5ecc71; }
+.fi-wasm { --fi-light: #693acf; --fi-dark: #9d6afb; }
+.fi-webpack { --fi-light: #1a85d4; --fi-dark: #69b1ff; }
+.fi-yml { --fi-light: #d52c36; --fi-dark: #ff6762; }
+.fi-zig { --fi-light: #d47628; --fi-dark: #ffa359; }
+.fi-zip { --fi-light: #d47628; --fi-dark: #ffa359; }
+.fi-pdf { --fi-light: #d52c36; --fi-dark: #ff6762; }
+.fi-word { --fi-light: #1a85d4; --fi-dark: #69b1ff; }
+.fi-slides { --fi-light: #d47628; --fi-dark: #ffa359; }
+.fi-font { --fi-light: #84848a; --fi-dark: #adadb1; }
+.fi-nextjs { --fi-light: #84848a; --fi-dark: #adadb1; }
+.fi-stylelint { --fi-light: #84848a; --fi-dark: #adadb1; }
+/* drawn filled; the line icons around them (svg.i) would give every shape an outline */
+.file-type[class*=" fi-"] { color: var(--fi-light); stroke: none; }
+:root[data-theme="dark"] .file-type[class*=" fi-"] { color: var(--fi-dark); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .file-type[class*=" fi-"] { color: var(--fi-dark); }
+}

@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Freehand</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/workbench.css">
+<link rel="stylesheet" href="/panels.css">
+<link rel="stylesheet" href="/file-icons.css">
+</head>
+<body>
+<script src="/pen.js"></script>
+<script src="/splash.js"></script>
+<script src="/welcome-motion.js"></script>
+<div id="app">
+  <aside id="side" aria-label="Sessions">
+    <div class="drag"></div>
+    <div class="brand">
+      <span class="logo">
+        <img class="on-light" src="logo-on-light.svg" alt="Freehand">
+        <img class="on-dark" src="logo-on-dark.svg" alt="Freehand">
+      </span>
+      <span class="brand-tools">
+        <button id="hide-side" class="icon" type="button" aria-label="Hide the sidebar"></button>
+      </span>
+    </div>
+    <nav class="primary-nav" aria-label="Navigation">
+      <button id="new" class="new" type="button" aria-current="page"><span>New conversation</span>
+        <kbd data-key="N"></kbd></button>
+      <button id="quick" class="nav-action" type="button" title="Quick switcher" aria-label="Quick switcher"></button>
+      <button id="inbox" class="nav-action" type="button" title="Activity: running, failed and unread conversations"
+              aria-label="Activity"><span>Activity</span></button>
+    </nav>
+    <label class="find" hidden><span class="sr">Search sessions</span>
+      <input id="find" type="search" placeholder="Search sessions" autocomplete="off" spellcheck="false">
+    </label>
+    <nav id="sessions" aria-label="Sessions">
+      <section id="pinned" aria-labelledby="pinned-heading" hidden>
+        <div class="side-head"><h2 id="pinned-heading">Pinned</h2></div>
+        <div id="pinned-list"></div>
+      </section>
+      <section id="conversations" aria-labelledby="conversations-heading">
+        <div class="side-head"><h2 id="conversations-heading">Conversations</h2>
+          <span class="side-tools">
+            <button id="new-conversation" class="icon" type="button" title="New conversation without a project"
+                    aria-label="New conversation"></button>
+          </span>
+        </div>
+        <div id="conversation-list"></div>
+      </section>
+      <section id="projects" aria-labelledby="projects-heading">
+        <div class="side-head"><h2 id="projects-heading">Projects</h2>
+          <span class="side-tools">
+            <button id="add-project" class="icon" type="button" title="Add a project: a folder to work in"
+                    aria-label="Add a project"></button>
+          </span>
+        </div>
+        <div id="project-list"></div>
+      </section>
+      <div id="session-search" hidden></div>
+    </nav>
+    <footer class="side-foot">
+      <button id="settings" class="quiet" type="button"><span>Settings</span></button>
+      <span id="about"></span>
+    </footer>
+  </aside>
+
+  <main>
+    <header id="head">
+      <button id="menu" class="icon" type="button" aria-label="Sessions"></button>
+      <div class="head-context">
+        <span id="crumb"></span>
+        <h1 id="title" title="Rename (Enter or F2)" tabindex="0">New conversation</h1>
+      </div>
+      <div class="head-tools">
+        <button id="more" class="icon" type="button" title="Session menu" aria-label="Session menu"
+                aria-haspopup="menu" disabled></button>
+      </div>
+    </header>
+
+    <div id="findbar" role="search" hidden>
+      <input id="findtext" type="search" placeholder="Find in this conversation" aria-label="Find in this conversation"
+             autocomplete="off" spellcheck="false">
+      <span id="findcount"></span>
+      <button id="findprev" class="icon" type="button" aria-label="Previous match">↑</button>
+      <button id="findnext" class="icon" type="button" aria-label="Next match">↓</button>
+      <button id="findclose" class="icon" type="button" aria-label="Close">✕</button>
+    </div>
+    <!-- not a live region: a reply streams into it a few words at a time; #announce says when it is done -->
+    <div id="log"></div>
+    <div id="announce" class="sr" role="status" aria-live="polite"></div>
+    <div id="dock">
+      <button id="latest" class="chip" type="button" hidden>Back to latest ↓</button>
+      <section id="outbox" aria-label="Waiting messages" hidden></section>
+      <div id="notice" hidden></div>
+      <div id="popup" class="menu" role="listbox" aria-label="Suggestions" hidden></div>
+      <form id="composer" autocomplete="off">
+        <div id="thumbs" hidden></div>
+        <div id="input-wrap">
+        <textarea id="input" rows="1" placeholder="Ask anything, or describe a task" aria-label="Message to the model"
+                  autofocus></textarea>
+          <div id="next-question" role="note" aria-label="Suggested next message" hidden>
+            <span id="next-question-text"></span><kbd aria-hidden="true">Tab</kbd>
+          </div>
+        </div>
+        <div class="bar">
+          <button id="attach" class="icon" type="button" title="Add images or files (or paste, or drop them here)"
+                  aria-label="Attach images or files"></button>
+          <span class="grow"></span>
+          <button id="model" class="chip" type="button" title="Model and reasoning effort" hidden></button>
+          <button id="send" class="round" type="submit" title="Send (Enter)"></button>
+        </div>
+      </form>
+      <div id="hint"></div>
+    </div>
+  </main>
+
+  <div id="scrim"></div>
+  <aside id="drawer" hidden aria-label="Details">
+    <header><h2 id="drawer-title"></h2><span id="drawer-tools"></span>
+      <button id="drawer-close" class="icon" type="button" aria-label="Close"></button></header>
+    <div id="drawer-body"></div>
+  </aside>
+</div>
+
+<dialog id="dialog" tabindex="-1"></dialog>
+<div id="toasts" aria-live="polite"></div>
+<input id="file" type="file" multiple hidden>
+<script src="/file-icons.js"></script>
+<script src="/md.js"></script>
+<script src="/timeline.js"></script>
+<script src="/api/workbench/bootstrap.js"></script>
+<script src="/state.js"></script>
+<script src="/app.js"></script>
+<script src="/suggestions.js"></script>
+<script src="/i18n.js"></script>
+<script src="/workbench.js"></script>
+<script src="/terminal.js"></script>
+<script src="/panels.js"></script>
+</body>
+</html>

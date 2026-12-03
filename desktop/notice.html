@@ -1,0 +1,180 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src file: data:">
+<title>Freehand notice</title>
+<style>
+  /* The app's own palette (src/freehand/web/app.css), so the notice reads as part of Freehand. */
+  :root {
+    --raised: #ffffff; --ink: #18181b; --soft: #3f3f46; --muted: #71717a; --hair: rgba(24, 24, 27, .09);
+    --hover: rgba(24, 24, 27, .06); --ok: #22a355; --bad: #e5484d;
+    --shadow: 0 1px 2px rgba(24, 24, 27, .06), 0 10px 28px rgba(24, 24, 27, .16);
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", "Helvetica Neue", "PingFang SC",
+            "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans", sans-serif;
+  }
+  :root.dark {
+    --raised: #1b1b20; --ink: #ededef; --soft: #c9c9cf; --muted: #9b9ba4; --hair: rgba(255, 255, 255, .1);
+    --hover: rgba(255, 255, 255, .08); --ok: #30a46c; --bad: #e5484d;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 12px 32px rgba(0, 0, 0, .5);
+  }
+  /* clip, not hidden: a hidden overflow can still be scrolled, and pressing the × of a too wide card slid the whole
+     card sideways to show it */
+  html, body { margin: 0; background: transparent; overflow: clip; font: 13px/1.35 var(--sans);
+               -webkit-font-smoothing: antialiased; user-select: none; cursor: default; }
+  #stack { padding: 8px 10px 22px 20px; display: flex; flex-direction: column; }
+  /* minmax(0, 1fr): a long title is cut short with "…" rather than widening the card past the window */
+  .slot { display: grid; grid-template-rows: 1fr; grid-template-columns: minmax(0, 1fr);
+          transition: grid-template-rows .22s ease .12s; }
+  .slot + .slot { margin-top: 8px; }
+  .slot.gone { grid-template-rows: 0fr; margin-top: 0; transition: grid-template-rows .22s ease .12s,
+                                                                    margin-top .22s ease .12s; }
+  .slot > div { min-height: 0; min-width: 0; }
+  .card { position: relative; display: flex; gap: 12px; align-items: center; padding: 12px 14px 13px 12px;
+          background: var(--raised); color: var(--ink); border: 1px solid var(--hair); border-radius: 14px;
+          box-shadow: var(--shadow); overflow: hidden; cursor: pointer;
+          animation: enter .34s cubic-bezier(.2, .9, .25, 1.05) both; transition: transform .16s ease; }
+  .card:hover { transform: translateY(-1px); }
+  .card:active { transform: scale(.985); }
+  .gone .card { animation: leave .18s ease both; }
+  @keyframes enter { from { opacity: 0; transform: translateX(28px) scale(.98); } }
+  @keyframes leave { to { opacity: 0; transform: translateX(22px); } }
+  /* the outcome sits on the app's icon, as a badge does on a Dock icon */
+  .art { position: relative; flex: none; width: 40px; height: 40px; }
+  .icon { width: 40px; height: 40px; display: block; border-radius: 10px; }
+  .mark { position: absolute; right: -4px; bottom: -4px; width: 18px; height: 18px; border-radius: 50%;
+          display: grid; place-items: center; background: var(--ok); color: #fff;
+          box-shadow: 0 0 0 2.5px var(--raised), 0 1px 3px rgba(0, 0, 0, .2); }
+  .bad .mark { background: var(--bad); }
+  .mark svg { width: 10px; height: 10px; }
+  .text { flex: 1; min-width: 0; }
+  .head { display: flex; align-items: baseline; gap: 8px; }
+  .title { flex: 1; min-width: 0; font-weight: 600; font-size: 13.5px; letter-spacing: -.005em;
+           white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .when { flex: none; color: var(--muted); font-size: 11.5px; transition: opacity .12s; }
+  .status { margin-top: 3px; color: var(--muted); font-size: 12.5px; }
+  .body { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+          overflow-wrap: anywhere; }
+  .close { position: absolute; top: 8px; right: 8px; width: 20px; height: 20px; padding: 0; border: 0;
+           border-radius: 50%; display: grid; place-items: center; background: var(--hover); color: var(--muted);
+           opacity: 0; transition: opacity .12s, background .12s, color .12s; cursor: pointer; }
+  .close svg { width: 10px; height: 10px; }
+  .close:hover { background: var(--hair); color: var(--ink); }
+  .card:hover .close { opacity: 1; }
+  .card:hover .when { opacity: 0; }
+  @media (prefers-reduced-motion: reduce) { .card, .gone .card { animation-duration: .01s; } }
+</style>
+</head>
+<body>
+<div id="stack"></div>
+<script src="notice-sound.js"></script>
+<script>
+"use strict";
+const LIFE = 7000, MOST = 3;
+const stack = document.getElementById("stack");
+const bridge = window.freehandNotice;
+const WORDS = {
+  en: { done: "Reply is ready", now: "now", close: "Dismiss", stopped: "Stopped" },
+  zh: { done: "回复已完成", now: "刚刚", close: "关闭", stopped: "已停止" },
+};
+const CHECK = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"'
+  + ' stroke-linejoin="round"><path d="M3 6.4 5.1 8.4 9 3.9"/></svg>';
+const BANG = '<svg viewBox="0 0 12 12" fill="currentColor"><rect x="5" y="2.4" width="2" height="4.8" rx="1"/>'
+  + '<circle cx="6" cy="9.2" r="1.1"/></svg>';
+const CROSS = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">'
+  + '<path d="m3 3 6 6M9 3 3 9"/></svg>';
+
+// Tells the app whether any card is left. "None" waits two frames, so the window hides with nothing painted in it
+// and never comes back showing a card that was leaving.
+function report() {
+  if (stack.children.length) { bridge.resize(1); return; }
+  requestAnimationFrame(() => requestAnimationFrame(() => { if (!stack.children.length) bridge.resize(0); }));
+}
+
+// Over a card the pointer is the notice's (to hover, to click); anywhere else it passes through to what is under the
+// window. Each card leaves after LIFE; all of them wait while the pointer is over one.
+let hovered = false;
+function hover(over) {
+  if (over === hovered) return;
+  hovered = over;
+  bridge.pointer(over);
+  for (const slot of stack.children) if (over) clearTimeout(slot.timer); else arm(slot, LIFE / 2);
+}
+document.addEventListener("mousemove", (event) => hover(Boolean(event.target.closest?.(".card"))));
+document.documentElement.addEventListener("mouseleave", () => hover(false));
+function arm(slot, wait) {
+  clearTimeout(slot.timer);
+  if (!hovered && !slot.classList.contains("gone")) slot.timer = setTimeout(() => remove(slot), wait);
+}
+
+function remove(slot) {
+  if (!slot || slot.classList.contains("gone")) return;
+  clearTimeout(slot.timer);
+  slot.classList.add("gone");
+  setTimeout(() => {
+    slot.remove();
+    if (!stack.querySelector(".card:hover")) hover(false);   // the card under the pointer went
+    report();
+  }, 380);
+}
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+// the chime: one for notices that come together, from a context made once and woken if the system slept it
+let audio = null, rang = 0;
+function ring(ok) {
+  if (Date.now() - rang < 400) return;
+  rang = Date.now();
+  try {
+    audio = audio || new AudioContext();
+    if (audio.state === "suspended") void audio.resume();
+    chime(audio, ok);
+  } catch { /* no audio device: the card still shows */ }
+}
+
+function show(note) {
+  const words = WORDS[String(note.lang || "").startsWith("zh") ? "zh" : "en"];
+  document.documentElement.classList.toggle("dark", Boolean(note.dark));
+  document.documentElement.lang = note.lang || "en";
+  for (const slot of [...stack.children]) if (note.id && slot.dataset.id === note.id) remove(slot);
+  const slot = el("div", "slot"), inner = el("div");
+  slot.dataset.id = note.id || "";
+  const card = el("div", "card" + (note.ok ? "" : " bad"));
+  card.setAttribute("role", "button");
+  const art = el("div", "art"), icon = el("img", "icon"), mark = el("span", "mark");
+  icon.src = "build/icon.png";
+  icon.alt = "";
+  mark.innerHTML = note.ok ? CHECK : BANG;
+  art.append(icon, mark);
+  const text = el("div", "text"), head = el("div", "head"), status = el("div", "status");
+  head.append(el("span", "title", note.title || "Freehand"), el("span", "when", words.now));
+  status.append(el("span", "body", note.ok ? words.done : (note.body || words.stopped)));
+  text.append(head, status);
+  const close = el("button", "close");
+  close.title = words.close;
+  close.setAttribute("aria-label", words.close);
+  close.innerHTML = CROSS;
+  close.addEventListener("click", (event) => { event.stopPropagation(); remove(slot); });
+  card.append(art, text, close);
+  card.addEventListener("click", () => { bridge.open(note.id || ""); remove(slot); });
+  inner.append(card);
+  slot.append(inner);
+  stack.prepend(slot);                                // the newest on top, where the eye lands
+  arm(slot, LIFE);
+  if (note.sound !== false) ring(Boolean(note.ok));
+  const live = [...stack.children].filter((s) => !s.classList.contains("gone"));
+  for (const old of live.slice(MOST)) remove(old);
+  report();
+}
+
+bridge.onNotice(show);
+bridge.onClear(() => { for (const slot of [...stack.children]) remove(slot); });
+</script>
+</body>
+</html>

@@ -1,0 +1,73 @@
+<!doctype html>
+<!-- Source of docs/assets/readme-header-benchmarks.png; render with render-readme-header-benchmarks.sh.
+     logos/ holds the harness marks from @lobehub/icons-static-svg (MIT); the marks belong to their owners. -->
+<meta charset="utf-8">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{width:1600px;height:900px;background:#fff;overflow:hidden}
+body{font-family:-apple-system,"SF Pro Text",system-ui,sans-serif;color:#0b0b0c;padding:56px 80px 0;position:relative}
+header{display:flex;justify-content:space-between;align-items:center;height:48px}
+header img{height:42px}
+header p{font-size:17px;color:#55555b}
+header b{color:#0b0b0c;font-weight:700}
+.panels{display:grid;grid-template-columns:repeat(3,1fr);column-gap:64px;margin-top:44px}
+h2{font-size:42px;font-weight:800;letter-spacing:-.025em;line-height:1.1}
+.sub{font-size:16px;color:#55555b;margin-top:10px;height:20px}
+.plot{position:relative;height:400px;margin-top:28px;border-bottom:1.5px solid #c9c9c4;display:flex;align-items:flex-end;gap:10px}
+.col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
+.v{font-size:19px;font-weight:600;color:#55555b;margin-bottom:8px;letter-spacing:-.01em}
+.bar{width:100%;background:#e6e6e1;border-radius:8px 8px 0 0}
+.fh .v{font-size:29px;font-weight:800;color:#0b0b0c;margin-bottom:6px;letter-spacing:-.02em}
+.fh .bar{background:
+  radial-gradient(circle at 75% 22%,#FF8A2A 0,rgba(255,138,42,0) 26%),
+  radial-gradient(circle at 35% 50%,#FF8A2A 0,rgba(255,138,42,0) 28%),
+  linear-gradient(180deg,#FF4D8D 0%,#FF5A6A 30%,#FF7F55 45%,#3A78FF 68%,#8A4DFF 100%)}
+.floor{position:absolute;left:-12px;bottom:0;transform:translate(-100%,50%);font-size:15px;color:#8e8e93}
+.logos{display:flex;gap:10px;margin-top:14px;height:58px}
+.logos div{flex:1;display:flex;flex-wrap:wrap;justify-content:center;align-content:center;gap:6px 8px}
+.logos img{width:26px;height:26px}
+.names{display:flex;gap:10px;margin-top:8px}
+.names span{flex:1;min-width:0;text-align:center;font-size:15px;line-height:1.2;color:#55555b}
+.names span:first-child{font-weight:700;color:#0b0b0c}
+.foot{position:absolute;left:80px;right:80px;top:800px;border-top:1px solid #e3e3df;padding-top:22px;
+  display:flex;justify-content:space-between}
+.foot b{display:block;font-size:17px;font-weight:700}
+.foot small{display:block;font-size:13px;color:#55555b;margin-top:4px}
+</style>
+<header>
+  <img src="../../../src/freehand/web/logo-on-light.svg" alt="">
+  <p><b>Five benchmarks, averaged</b> across GPT-6-astra and Claude Opus 5.5. First-party: Codex, Claude Code.</p>
+</header>
+<div class="panels" id="panels"></div>
+<div class="foot">
+  <div><b>Terminal-Bench 4</b><small>63 tasks, top score with all three models</small></div>
+  <div><b>Terminal-Bench Science</b><small>70 tasks, top score with both models</small></div>
+  <div><b>Agents’ Last Exam</b><small>105 tasks, top score with both models</small></div>
+  <div><b>OSWorld 2.1</b><small>108 tasks, top score with both models</small></div>
+  <div><b>AutomationBench</b><small>600 tasks, top score with both models</small></div>
+</div>
+<script>
+// The score axis starts at `floor` so a few points stay visible; the plot labels that value.
+const P = [
+  {t:"Best score", s:"Mean score, % of tasks solved",
+    v:[63.2,58.4,56.8,59.3,57.4], f:x=>x.toFixed(1), floor:50, top:64},
+  {t:"Lowest cost", s:"Mean cost per task, USD",
+    v:[3.23,6.70,5.16,4.49,12.76], f:x=>"$"+x.toFixed(2), floor:0, top:13.1},
+  {t:"Fastest", s:"Mean normalized time per task, minutes",
+    v:[31.7,33.0,32.0,36.5,35.1], f:x=>x.toFixed(1), floor:0, top:37},
+];
+const names = ["Freehand","First-party","OpenCode","Pi","DeepSeek Harness"];
+// First-party is Codex and Claude Code, so its column carries both makers' marks.
+const logos = [["../../../src/freehand/web/favicon.svg"], ["logos/openai.svg","logos/anthropic.svg"],
+  ["logos/opencode.svg"], ["logos/pi.svg"], ["logos/deepseek.svg"]];
+const root = document.getElementById("panels");
+P.forEach((p,i)=>{
+  const el = document.createElement("section");
+  el.innerHTML = `<h2>${p.t}</h2><p class="sub">${p.s}</p>
+    <div class="plot">${p.floor ? `<span class="floor">${p.floor}</span>` : ""}${p.v.map((x,j)=>`<div class="col ${j?"":"fh"}"><div class="v">${p.f(x)}</div>
+      <div class="bar" style="height:${(x-p.floor)/(p.top-p.floor)*370}px"></div></div>`).join("")}</div>
+    <div class="logos">${logos.map(l=>`<div>${l.map(src=>`<img src="${src}" alt="">`).join("")}</div>`).join("")}</div>
+    <div class="names">${names.map(n=>`<span>${n}</span>`).join("")}</div>`;
+  root.appendChild(el);
+});
+</script>
